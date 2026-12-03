@@ -1,0 +1,283 @@
+// repository.js : opérations de lecture/écriture pour Gestion Boutique.
+import { openDatabase } from './database.js';
+
+// === PRODUITS ===
+
+export async function ajouterProduit(produit) {
+  const db = await openDatabase();
+  const id = crypto.randomUUID();
+  const maintenant = new Date().toISOString();
+  const p = { id, dateCreation: maintenant, ...produit, stock: produit.stock ?? 0, actif: true };
+  await db.add('produits', p);
+  return p;
+}
+
+export async function modifierProduit(id, modifications) {
+  const db = await openDatabase();
+  const p = await db.get('produits', id);
+  if (!p) throw new Error('Produit introuvable.');
+  const maj = { ...p, ...modifications };
+  await db.put('produits', maj);
+  return maj;
+}
+
+export async function lireProduits() {
+  const db = await openDatabase();
+  return db.getAll('produits');
+}
+
+export async function lireProduit(id) {
+  const db = await openDatabase();
+  return db.get('produits', id);
+}
+
+// === CLIENTS ===
+
+export async function ajouterClient(client) {
+  const db = await openDatabase();
+  const id = crypto.randomUUID();
+  const c = { id, dateCreation: new Date().toISOString(), ...client };
+  await db.add('clients', c);
+  return c;
+}
+
+export async function modifierClient(id, modifications) {
+  const db = await openDatabase();
+  const c = await db.get('clients', id);
+  if (!c) throw new Error('Client introuvable.');
+  const maj = { ...c, ...modifications };
+  await db.put('clients', maj);
+  return maj;
+}
+
+export async function lireClients() {
+  const db = await openDatabase();
+  return db.getAll('clients');
+}
+
+export async function lireClient(id) {
+  const db = await openDatabase();
+  return db.get('clients', id);
+}
+
+// === VENTES ===
+
+export async function enregistrerVente({ clientId, clientNom, lignes, montantTotal, montantPaye, typePaiement }) {
+  const db = await openDatabase();
+  const cleIdempotence = crypto.randomUUID();
+  const tx = db.transaction(['ventes', 'lignesVente', 'produits', 'paiements', 'operations', 'journal_audit'], 'readwrite');
+
+  // Vérifier l'idempotence
+  const existe = await tx.objectStore('operations').get(cleIdempotence);
+  if (existe) { await tx.done; return null; }
+
+  const venteId = crypto.randomUUID();
+  const maintenant = new Date().toISOString();
+
+  // Créer la vente
+  const vente = {
+    id: venteId,
+    clientId: clientId || null,
+    clientNom: clientNom || 'Comptant',
+    dateHeure: maintenant,
+    montantTotal,
+    montantPaye: montantPaye ?? montantTotal,
+    typePaiement: typePaiement || 'comptant',
+    statut: 'actif',
+  };
+  await tx.objectStore('ventes').add(vente);
+
+  // Créer les lignes et mettre à jour le stock
+  for (const ligne of lignes) {
+    const ligneId = crypto.randomUUID();
+    await tx.objectStore('lignesVente').add({
+      id: ligneId,
+      venteId,
+      produitId: ligne.produitId,
+      nomProduit: ligne.nomProduit,
+      quantite: ligne.quantite,
+      prixUnitaire: ligne.prixUnitaire,
+      prixAchat: ligne.prixAchat || 0,
+      sousTotal: ligne.quantite * ligne.prixUnitaire,
+    });
+
+    // Diminuer le stock
+    const produit = await tx.objectStore('produits').get(ligne.produitId);
+    if (produit) {
+      produit.stock = Math.max(0, (produit.stock || 0) - ligne.quantite);
+      await tx.objectStore('produits').put(produit);
+    }
+  }
+
+  // Si paiement partiel ou total, enregistrer le paiement
+  if (montantPaye > 0) {
+    await tx.objectStore('paiements').add({
+      id: crypto.randomUUID(),
+      venteId,
+      clientId: clientId || null,
+      montant: montantPaye,
+      dateHeure: maintenant,
+      motif: 'Paiement à la vente',
+    });
+  }
+
+  await tx.objectStore('operations').add({ cleIdempotence });
+  await tx.objectStore('journal_audit').add({
+    id: crypto.randomUUID(), dateHeure: maintenant, action: 'VENTE',
+    entite: 'vente', entiteId: venteId,
+    avant: null, apres: { montantTotal, typePaiement, lignes: lignes.length },
+    motif: null, operationId: cleIdempotence,
+  });
+
+  await tx.done;
+  return vente;
+}
+
+export async function annulerVente(venteId, motif) {
+  const db = await openDatabase();
+  const tx = db.transaction(['ventes', 'lignesVente', 'produits', 'journal_audit'], 'readwrite');
+
+  const vente = await tx.objectStore('ventes').get(venteId);
+  if (!vente || vente.statut === 'annule') throw new Error('Vente introuvable ou déjà annulée.');
+
+  // Restaurer le stock
+  const lignes = await tx.objectStore('lignesVente').index('venteId').getAll(venteId);
+  for (const ligne of lignes) {
+    const produit = await tx.objectStore('produits').get(ligne.produitId);
+    if (produit) {
+      produit.stock = (produit.stock || 0) + ligne.quantite;
+      await tx.objectStore('produits').put(produit);
+    }
+  }
+
+  vente.statut = 'annule';
+  vente.motifAnnulation = motif;
+  vente.dateAnnulation = new Date().toISOString();
+  await tx.objectStore('ventes').put(vente);
+
+  await tx.objectStore('journal_audit').add({
+    id: crypto.randomUUID(), dateHeure: new Date().toISOString(), action: 'ANNULATION_VENTE',
+    entite: 'vente', entiteId: venteId,
+    avant: { statut: 'actif' }, apres: { statut: 'annule', motif },
+    motif, operationId: null,
+  });
+
+  await tx.done;
+}
+
+export async function lireVentes() {
+  const db = await openDatabase();
+  return db.getAll('ventes');
+}
+
+export async function lireLignesVente(venteId) {
+  const db = await openDatabase();
+  return db.getAllFromIndex('lignesVente', 'venteId', venteId);
+}
+
+// === APPROVISIONNEMENTS ===
+
+export async function ajouterApprovisionnement({ produitId, nomProduit, quantite, prixAchatUnit, fournisseur }) {
+  const db = await openDatabase();
+  const tx = db.transaction(['approvisionnements', 'produits', 'journal_audit'], 'readwrite');
+  const id = crypto.randomUUID();
+  const maintenant = new Date().toISOString();
+
+  const appro = {
+    id, produitId, nomProduit, quantite, prixAchatUnit,
+    coutTotal: quantite * prixAchatUnit,
+    fournisseur: fournisseur || '',
+    dateHeure: maintenant,
+  };
+  await tx.objectStore('approvisionnements').add(appro);
+
+  // Augmenter le stock et mettre à jour le prix d'achat
+  const produit = await tx.objectStore('produits').get(produitId);
+  if (produit) {
+    produit.stock = (produit.stock || 0) + quantite;
+    if (prixAchatUnit > 0) produit.prixAchat = prixAchatUnit;
+    await tx.objectStore('produits').put(produit);
+  }
+
+  await tx.objectStore('journal_audit').add({
+    id: crypto.randomUUID(), dateHeure: maintenant, action: 'APPROVISIONNEMENT',
+    entite: 'approvisionnement', entiteId: id,
+    avant: null, apres: { produitId, quantite, prixAchatUnit },
+    motif: null, operationId: null,
+  });
+
+  await tx.done;
+  return appro;
+}
+
+export async function lireApprovisionnements() {
+  const db = await openDatabase();
+  return db.getAll('approvisionnements');
+}
+
+// === PAIEMENTS ===
+
+export async function enregistrerPaiement({ venteId, clientId, montant, motif }) {
+  const db = await openDatabase();
+  const tx = db.transaction(['paiements', 'ventes', 'journal_audit'], 'readwrite');
+  const id = crypto.randomUUID();
+  const maintenant = new Date().toISOString();
+
+  await tx.objectStore('paiements').add({
+    id, venteId, clientId, montant, dateHeure: maintenant, motif: motif || 'Paiement',
+  });
+
+  // Mettre à jour le montant payé sur la vente
+  const vente = await tx.objectStore('ventes').get(venteId);
+  if (vente) {
+    vente.montantPaye = (vente.montantPaye || 0) + montant;
+    if (vente.montantPaye >= vente.montantTotal) {
+      vente.typePaiement = 'comptant';
+    }
+    await tx.objectStore('ventes').put(vente);
+  }
+
+  await tx.objectStore('journal_audit').add({
+    id: crypto.randomUUID(), dateHeure: maintenant, action: 'PAIEMENT',
+    entite: 'paiement', entiteId: id,
+    avant: null, apres: { venteId, montant },
+    motif, operationId: null,
+  });
+
+  await tx.done;
+}
+
+export async function lirePaiements() {
+  const db = await openDatabase();
+  return db.getAll('paiements');
+}
+
+export async function lirePaiementsClient(clientId) {
+  const db = await openDatabase();
+  return db.getAllFromIndex('paiements', 'clientId', clientId);
+}
+
+// === JOURNAL ===
+
+export async function lireJournal() {
+  const db = await openDatabase();
+  return db.getAll('journal_audit');
+}
+
+// === UTILITAIRES ===
+
+export async function demanderStockagePersistant() {
+  try {
+    if (navigator.storage?.persist) await navigator.storage.persist();
+  } catch {}
+}
+
+export async function compterEnregistrements() {
+  const db = await openDatabase();
+  const [produits, ventes, clients] = await Promise.all([
+    db.count('produits'),
+    db.count('ventes'),
+    db.count('clients'),
+  ]);
+  return { produits, ventes, clients };
+}
