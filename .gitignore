@@ -1,0 +1,25 @@
+# Dépendances
+node_modules/
+
+# Build web
+dist/
+
+# Android / Capacitor (généré)
+android/
+ios/
+*.apk
+*.aab
+
+# Secrets et signature
+*.keystore
+*.jks
+.env
+.env.*
+local.properties
+
+# Système et éditeurs
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
