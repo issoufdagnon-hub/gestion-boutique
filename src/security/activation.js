@@ -66,8 +66,8 @@ export async function estActivee() {
     return enreg.valeur.deviceId === deviceId;
   }
   // Auto-activer les installations existantes qui ont déjà des données
-  const nbMouvements = await db.count('mouvements');
-  if (nbMouvements > 0) {
+  const nbVentes = await db.count('ventes');
+  if (nbVentes > 0) {
     const deviceId = await obtenirDeviceId();
     await enregistrerActivation(deviceId);
     return true;

@@ -23,28 +23,38 @@ export default function App() {
     let autre = false;
 
     (async () => {
-      const id = await obtenirDeviceId();
-      setDeviceId(id);
-      const active = await estActivee();
-      if (!active) {
-        setEcran('activation');
-        return;
-      }
+      try {
+        const id = await obtenirDeviceId();
+        setDeviceId(id);
+        const active = await estActivee();
+        if (!active) {
+          setEcran('activation');
+          return;
+        }
 
-      if ('BroadcastChannel' in window) {
-        canal = new BroadcastChannel('gestionboutique-onglets');
-        canal.onmessage = (ev) => {
-          if (ev.data === 'ping') canal.postMessage('pong');
-          if (ev.data === 'pong') autre = true;
-        };
-        canal.postMessage('ping');
+        if ('BroadcastChannel' in window) {
+          canal = new BroadcastChannel('gestionboutique-onglets');
+          canal.onmessage = (ev) => {
+            if (ev.data === 'ping') canal.postMessage('pong');
+            if (ev.data === 'pong') autre = true;
+          };
+          canal.postMessage('ping');
+        }
+        setTimeout(async () => {
+          try {
+            if (autre) return setEcran('dejaOuvert');
+            demanderStockagePersistant();
+            const { empreinte } = await lirePinEtTentatives();
+            setEcran(empreinte ? 'verrou' : 'creation');
+          } catch (err) {
+            console.error('Erreur PIN:', err);
+            setEcran('creation');
+          }
+        }, 300);
+      } catch (err) {
+        console.error('Erreur initialisation:', err);
+        setEcran('activation');
       }
-      setTimeout(async () => {
-        if (autre) return setEcran('dejaOuvert');
-        demanderStockagePersistant();
-        const { empreinte } = await lirePinEtTentatives();
-        setEcran(empreinte ? 'verrou' : 'creation');
-      }, 300);
     })();
 
     return () => { canal?.close(); };
