@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { lireVentes, lireProduits, lireClients } from '../db/repository.js';
+import { lireVentes, lireProduits, lireClients, lireLignesVente } from '../db/repository.js';
 
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`;
 const aujourdHui = () => new Date().toISOString().slice(0, 10);
@@ -16,6 +16,15 @@ export default function Accueil({ rappel, message, onNaviguer, onSauvegarder, on
       const totalJour = ventesJour.reduce((s, v) => s + v.montantTotal, 0);
       const encaisseJour = ventesJour.reduce((s, v) => s + (v.montantPaye || 0), 0);
 
+      // Bénéfices du jour (prixVente - prixAchat par ligne)
+      let beneficeJour = 0;
+      for (const v of ventesJour) {
+        const lignes = await lireLignesVente(v.id);
+        for (const l of lignes) {
+          beneficeJour += l.quantite * (l.prixUnitaire - (l.prixAchat || 0));
+        }
+      }
+
       // Dettes clients
       const ventesCredit = ventes.filter(v => v.statut === 'actif' && v.montantPaye < v.montantTotal);
       const totalDettes = ventesCredit.reduce((s, v) => s + (v.montantTotal - v.montantPaye), 0);
@@ -27,6 +36,7 @@ export default function Accueil({ rappel, message, onNaviguer, onSauvegarder, on
         ventesJour: ventesJour.length,
         totalJour,
         encaisseJour,
+        beneficeJour,
         totalProduits: produits.filter(p => p.actif).length,
         totalClients: clients.length,
         totalDettes,
@@ -59,12 +69,22 @@ export default function Accueil({ rappel, message, onNaviguer, onSauvegarder, on
           </div>
           <div className="grille" style={{ marginTop: 8 }}>
             <div className="carte">
+              <span className="info">Bénéfices du jour</span>
+              <div className="gros pos">{formatMontant(stats.beneficeJour)}</div>
+            </div>
+            <div className="carte">
               <span className="info">Produits</span>
               <div className="gros">{stats.totalProduits}</div>
             </div>
+          </div>
+          <div className="grille" style={{ marginTop: 8 }}>
             <div className="carte">
               <span className="info">Dettes clients</span>
               <div className="gros neg">{formatMontant(stats.totalDettes)}</div>
+            </div>
+            <div className="carte">
+              <span className="info">Clients</span>
+              <div className="gros">{stats.totalClients}</div>
             </div>
           </div>
         </>

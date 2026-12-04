@@ -4,6 +4,9 @@ import { journaliser } from '../db/sauvegarde.js';
 
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`;
 
+const CATEGORIES = ['Alimentaire', 'Électronique', 'Quincaillerie', 'Vêtement', 'Divers'];
+const UNITES = ['Unité', 'Sac', 'Carton', 'Kilo'];
+
 export default function Produits({ onRetour }) {
   const [produits, setProduits] = useState([]);
   const [vue, setVue] = useState('liste');
@@ -13,6 +16,7 @@ export default function Produits({ onRetour }) {
   // Formulaire
   const [nom, setNom] = useState('');
   const [categorie, setCategorie] = useState('');
+  const [unite, setUnite] = useState('Unité');
   const [prixAchat, setPrixAchat] = useState('');
   const [prixVente, setPrixVente] = useState('');
   const [stock, setStock] = useState('');
@@ -29,6 +33,7 @@ export default function Produits({ onRetour }) {
     setEdition(p);
     setNom(p.nom);
     setCategorie(p.categorie || '');
+    setUnite(p.unite || 'Unité');
     setPrixAchat(String(p.prixAchat || ''));
     setPrixVente(String(p.prixVente || ''));
     setStock(String(p.stock || ''));
@@ -37,7 +42,7 @@ export default function Produits({ onRetour }) {
 
   function nouveau() {
     setEdition(null);
-    setNom(''); setCategorie(''); setPrixAchat(''); setPrixVente(''); setStock('');
+    setNom(''); setCategorie(''); setUnite('Unité'); setPrixAchat(''); setPrixVente(''); setStock('');
     setMessage('');
     setVue('form');
   }
@@ -51,10 +56,10 @@ export default function Produits({ onRetour }) {
 
     try {
       if (edition) {
-        await modifierProduit(edition.id, { nom: nom.trim(), categorie: categorie.trim(), prixAchat: pa, prixVente: pv, stock: parseInt(stock) || 0 });
+        await modifierProduit(edition.id, { nom: nom.trim(), categorie: categorie.trim(), unite, prixAchat: pa, prixVente: pv, stock: parseInt(stock) || 0 });
         await journaliser({ action: 'MODIFICATION_PRODUIT', entite: 'produit', entiteId: edition.id, avant: { nom: edition.nom }, apres: { nom: nom.trim(), prixVente: pv } });
       } else {
-        const p = await ajouterProduit({ nom: nom.trim(), categorie: categorie.trim(), prixAchat: pa, prixVente: pv, stock: parseInt(stock) || 0 });
+        const p = await ajouterProduit({ nom: nom.trim(), categorie: categorie.trim(), unite, prixAchat: pa, prixVente: pv, stock: parseInt(stock) || 0 });
         await journaliser({ action: 'CREATION_PRODUIT', entite: 'produit', entiteId: p.id, apres: { nom: p.nom, prixVente: pv } });
       }
       await charger();
@@ -84,10 +89,32 @@ export default function Produits({ onRetour }) {
         </div>
         <form className="bloc-edition" onSubmit={sauver}>
           <label>Nom du produit *<input value={nom} onChange={e => setNom(e.target.value)} placeholder="Ex : Sucre 1kg" /></label>
-          <label>Catégorie<input value={categorie} onChange={e => setCategorie(e.target.value)} placeholder="Ex : Alimentation" /></label>
-          <label>Prix d'achat (FCFA)<input type="number" inputMode="numeric" value={prixAchat} onChange={e => setPrixAchat(e.target.value)} placeholder="0" /></label>
-          <label>Prix de vente (FCFA) *<input type="number" inputMode="numeric" value={prixVente} onChange={e => setPrixVente(e.target.value)} placeholder="0" /></label>
-          <label>Stock initial<input type="number" inputMode="numeric" value={stock} onChange={e => setStock(e.target.value)} placeholder="0" /></label>
+
+          <label>Catégorie</label>
+          <div className="choix-boutons">
+            {CATEGORIES.map(c => (
+              <button type="button" key={c}
+                className={categorie === c ? 'choix-actif' : 'choix'}
+                onClick={() => setCategorie(categorie === c ? '' : c)}>
+                {c}
+              </button>
+            ))}
+          </div>
+
+          <label>Unité de prix</label>
+          <div className="choix-boutons">
+            {UNITES.map(u => (
+              <button type="button" key={u}
+                className={unite === u ? 'choix-actif' : 'choix'}
+                onClick={() => setUnite(u)}>
+                {u}
+              </button>
+            ))}
+          </div>
+
+          <label>Prix d'achat / {unite} (FCFA)<input type="number" inputMode="numeric" value={prixAchat} onChange={e => setPrixAchat(e.target.value)} placeholder="0" /></label>
+          <label>Prix de vente / {unite} (FCFA) *<input type="number" inputMode="numeric" value={prixVente} onChange={e => setPrixVente(e.target.value)} placeholder="0" /></label>
+          <label>Stock initial ({unite.toLowerCase()}s)<input type="number" inputMode="numeric" value={stock} onChange={e => setStock(e.target.value)} placeholder="0" /></label>
           {message && <p className="erreur">{message}</p>}
           <button type="submit">{edition ? 'Enregistrer' : 'Ajouter'}</button>
           {edition && <button type="button" className="danger" onClick={supprimer} style={{ marginTop: 8 }}>Désactiver ce produit</button>}
@@ -111,10 +138,10 @@ export default function Produits({ onRetour }) {
           <strong>{p.nom}</strong>
           {p.categorie && <span className="info"> · {p.categorie}</span>}
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-            <span>Vente : <strong>{formatMontant(p.prixVente)}</strong></span>
+            <span>Vente : <strong>{formatMontant(p.prixVente)}</strong>{p.unite && p.unite !== 'Unité' ? `/${p.unite.toLowerCase()}` : ''}</span>
             <span>Stock : <strong className={p.stock < 5 ? 'neg' : 'pos'}>{p.stock}</strong></span>
           </div>
-          {p.prixAchat > 0 && <span className="info">Achat : {formatMontant(p.prixAchat)} · Bénéfice : {formatMontant(p.prixVente - p.prixAchat)}</span>}
+          {p.prixAchat > 0 && <span className="info">Achat : {formatMontant(p.prixAchat)} · Bénéfice : {formatMontant(p.prixVente - p.prixAchat)}/{(p.unite || 'unité').toLowerCase()}</span>}
         </div>
       ))}
       {liste.length === 0 && <p className="info" style={{ textAlign: 'center' }}>Aucun produit. Ajoutez-en un !</p>}

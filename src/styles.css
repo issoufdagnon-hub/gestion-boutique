@@ -45,3 +45,29 @@ button.actif { background: #1e40af; }
 .badge-annule { background: #fee2e2; color: #991b1b; }
 .grille-accueil { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
 .grille-accueil button { margin: 0; padding: 16px 8px; font-size: 15px; border-radius: 14px; }
+.choix-boutons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+.choix-boutons button.choix { background: #dbeafe; color: #1e40af; width: auto; padding: 8px 14px; font-size: 14px; border-radius: 20px; margin: 0; }
+.choix-boutons button.choix-actif { background: #1e40af; color: #fff; width: auto; padding: 8px 14px; font-size: 14px; border-radius: 20px; margin: 0; }
+
+/* Tableau historique style diallo3ops */
+.tableau-entete { display: flex; align-items: center; padding: 10px 12px; font-size: 11px; font-weight: 700; color: #1e40af; letter-spacing: 0.5px; border-bottom: 2px solid #93c5fd; margin-top: 8px; }
+.col-client { flex: 2.5; min-width: 0; }
+.col-montant { flex: 1.5; text-align: center; }
+.col-reste { flex: 1.5; text-align: center; }
+.col-date { flex: 1.8; text-align: center; }
+.col-etat { flex: 0.4; text-align: center; }
+.liste-transferts { margin-bottom: 20px; }
+.ligne-transfert { display: flex; align-items: center; padding: 12px; background: #fff; border-radius: 12px; margin: 6px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
+.ligne-transfert:nth-child(even) { background: #fefce8; }
+.ligne-annulee { opacity: 0.5; }
+.col-client strong { display: block; font-size: 14px; }
+.col-client .info { font-size: 12px; }
+.alerte-retard { display: block; font-size: 11px; color: #b91c1c; font-weight: 500; margin-top: 2px; }
+.montant-envoye { color: #1e40af; font-weight: 700; font-size: 13px; }
+.col-reste span { font-size: 13px; font-weight: 600; }
+.col-date span { display: block; font-size: 12px; color: #374151; }
+.col-date .heure { font-size: 11px; color: #9ca3af; }
+.point { display: inline-block; width: 14px; height: 14px; border-radius: 50%; }
+.point-vert { background: #16a34a; }
+.point-rouge { background: #dc2626; }
+.point-gris { background: #9ca3af; }

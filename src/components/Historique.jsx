@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { lireVentes, lireLignesVente, lireApprovisionnements } from '../db/repository.js';
 
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`;
-const formatDate = (d) => new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const formatDate = (d) => {
+  const dt = new Date(d);
+  return dt.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) +
+    '\n' + dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+};
 
 export default function Historique({ onRetour }) {
   const [onglet, setOnglet] = useState('ventes');
@@ -38,7 +42,7 @@ export default function Historique({ onRetour }) {
         <div className="carte">
           <div className="ligne">
             <span>Date</span>
-            <strong>{formatDate(v.dateHeure)}</strong>
+            <strong>{new Date(v.dateHeure).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</strong>
           </div>
           <div className="ligne">
             <span>Client</span>
@@ -102,46 +106,98 @@ export default function Historique({ onRetour }) {
 
       <div className="bloc-recherche">
         <input value={filtre} onChange={e => setFiltre(e.target.value)}
-          placeholder={onglet === 'ventes' ? '🔍 Filtrer par client...' : '🔍 Filtrer par produit...'} />
+          placeholder={onglet === 'ventes' ? '🔍 Rechercher un nom ou un numéro' : '🔍 Filtrer par produit...'} />
       </div>
 
       {onglet === 'ventes' && (
-        ventesFiltrees.length === 0
-          ? <p className="info" style={{ textAlign: 'center' }}>Aucune vente enregistrée.</p>
-          : ventesFiltrees.map(v => (
-            <div className="carte" key={v.id} onClick={() => voirDetail(v)} style={{ cursor: 'pointer' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong>{v.clientNom || 'Comptant'}</strong>
-                <span className={v.statut === 'annule' ? 'badge-annule' : v.typePaiement === 'credit' ? 'badge-credit' : 'badge-comptant'}>
-                  {v.statut === 'annule' ? 'Annulée' : v.typePaiement === 'credit' ? 'Crédit' : 'Comptant'}
-                </span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                <span className="info">{formatDate(v.dateHeure)}</span>
-                <strong>{formatMontant(v.montantTotal)}</strong>
-              </div>
-              {v.typePaiement === 'credit' && v.montantTotal - v.montantPaye > 0 && (
-                <span className="info" style={{ color: '#dc2626' }}>Reste : {formatMontant(v.montantTotal - v.montantPaye)}</span>
-              )}
-            </div>
-          ))
+        <>
+          <div className="tableau-entete">
+            <span className="col-client">CLIENT</span>
+            <span className="col-montant">MONTANT</span>
+            <span className="col-reste">RESTANT</span>
+            <span className="col-date">DATE</span>
+            <span className="col-etat"></span>
+          </div>
+
+          <div className="liste-transferts">
+            {ventesFiltrees.length === 0 && <p className="info" style={{ textAlign: 'center' }}>Aucune vente enregistrée.</p>}
+            {ventesFiltrees.map(v => {
+              const reste = v.montantTotal - (v.montantPaye || 0);
+              const estAnnule = v.statut === 'annule';
+              const estPaye = reste <= 0 && !estAnnule;
+              const dt = new Date(v.dateHeure);
+              const dateStr = dt.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+              const heureStr = dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+              return (
+                <div className={`ligne-transfert ${estAnnule ? 'ligne-annulee' : ''}`} key={v.id} onClick={() => voirDetail(v)}>
+                  <div className="col-client">
+                    <strong>{v.clientNom || 'Comptant'}</strong>
+                    {v.typePaiement === 'credit' && reste > 0 && (
+                      <span className="alerte-retard">Crédit en cours</span>
+                    )}
+                  </div>
+                  <div className="col-montant">
+                    <span className="montant-envoye">{formatMontant(v.montantTotal)}</span>
+                  </div>
+                  <div className="col-reste">
+                    <span>{reste > 0 ? formatMontant(reste) : '0 FCFA'}</span>
+                  </div>
+                  <div className="col-date">
+                    <span>{dateStr}</span>
+                    <span className="heure">{heureStr}</span>
+                  </div>
+                  <div className="col-etat">
+                    <span className={`point ${estAnnule ? 'point-gris' : estPaye ? 'point-vert' : 'point-rouge'}`}></span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
 
       {onglet === 'appros' && (
-        approsFiltres.length === 0
-          ? <p className="info" style={{ textAlign: 'center' }}>Aucun approvisionnement enregistré.</p>
-          : approsFiltres.map(a => (
-            <div className="carte" key={a.id}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <strong>+{a.quantite} {a.nomProduit}</strong>
-                {a.prixAchat > 0 && <span>{formatMontant(a.prixAchat)}/u</span>}
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                <span className="info">{formatDate(a.dateHeure)}</span>
-                {a.fournisseur && <span className="info">{a.fournisseur}</span>}
-              </div>
-            </div>
-          ))
+        <>
+          <div className="tableau-entete">
+            <span className="col-client">PRODUIT</span>
+            <span className="col-montant">QTÉ</span>
+            <span className="col-reste">COÛT</span>
+            <span className="col-date">DATE</span>
+            <span className="col-etat"></span>
+          </div>
+
+          <div className="liste-transferts">
+            {approsFiltres.length === 0 && <p className="info" style={{ textAlign: 'center' }}>Aucun approvisionnement.</p>}
+            {approsFiltres.map(a => {
+              const dt = new Date(a.dateHeure);
+              const dateStr = dt.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+              const heureStr = dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+              return (
+                <div className="ligne-transfert" key={a.id}>
+                  <div className="col-client">
+                    <strong>{a.nomProduit}</strong>
+                    {a.fournisseur && <span className="info">{a.fournisseur}</span>}
+                  </div>
+                  <div className="col-montant">
+                    <span className="montant-envoye">+{a.quantite}</span>
+                  </div>
+                  <div className="col-reste">
+                    <span>{a.coutTotal > 0 ? formatMontant(a.coutTotal) : '-'}</span>
+                  </div>
+                  <div className="col-date">
+                    <span>{dateStr}</span>
+                    <span className="heure">{heureStr}</span>
+                  </div>
+                  <div className="col-etat">
+                    <span className="point point-vert"></span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
     </main>
   );
