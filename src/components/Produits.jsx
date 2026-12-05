@@ -28,6 +28,9 @@ export default function Produits({ onRetour }) {
   const [prixAchat, setPrixAchat] = useState('');
   const [prixVente, setPrixVente] = useState('');
   const [stock, setStock] = useState('');
+  const [prixDetail, setPrixDetail] = useState('');
+  const [uniteDetail, setUniteDetail] = useState('');
+  const [qteParGros, setQteParGros] = useState('');
   const [message, setMessage] = useState('');
 
   async function charger() {
@@ -45,12 +48,16 @@ export default function Produits({ onRetour }) {
     setPrixAchat(String(p.prixAchat || ''));
     setPrixVente(String(p.prixVente || ''));
     setStock(String(p.stock || ''));
+    setPrixDetail(String(p.prixDetail || ''));
+    setUniteDetail(p.uniteDetail || '');
+    setQteParGros(String(p.qteParGros || ''));
     setVue('form');
   }
 
   function nouveau() {
     setEdition(null);
     setNom(''); setCategorie(''); setUnite('Unité'); setPrixAchat(''); setPrixVente(''); setStock('');
+    setPrixDetail(''); setUniteDetail(''); setQteParGros('');
     setMessage('');
     setVue('form');
   }
@@ -62,12 +69,20 @@ export default function Produits({ onRetour }) {
     const pa = parseInt(prixAchat) || 0;
     if (pv <= 0) return setMessage('Le prix de vente est obligatoire.');
 
+    const pd = parseInt(prixDetail) || 0;
+    const qpg = parseInt(qteParGros) || 0;
+    const ud = uniteDetail.trim();
+
     try {
+      const donnees = {
+        nom: nom.trim(), categorie: categorie.trim(), unite, prixAchat: pa, prixVente: pv, stock: parseInt(stock) || 0,
+        prixDetail: pd, uniteDetail: ud || '', qteParGros: qpg,
+      };
       if (edition) {
-        await modifierProduit(edition.id, { nom: nom.trim(), categorie: categorie.trim(), unite, prixAchat: pa, prixVente: pv, stock: parseInt(stock) || 0 });
+        await modifierProduit(edition.id, donnees);
         await journaliser({ action: 'MODIFICATION_PRODUIT', entite: 'produit', entiteId: edition.id, avant: { nom: edition.nom }, apres: { nom: nom.trim(), prixVente: pv } });
       } else {
-        const p = await ajouterProduit({ nom: nom.trim(), categorie: categorie.trim(), unite, prixAchat: pa, prixVente: pv, stock: parseInt(stock) || 0 });
+        const p = await ajouterProduit(donnees);
         await journaliser({ action: 'CREATION_PRODUIT', entite: 'produit', entiteId: p.id, apres: { nom: p.nom, prixVente: pv } });
       }
       await charger();
@@ -149,6 +164,36 @@ export default function Produits({ onRetour }) {
 
           <label>Prix d'achat / {unite} (FCFA)<input type="number" inputMode="numeric" value={prixAchat} onChange={e => setPrixAchat(e.target.value)} placeholder="0" /></label>
           <label>Prix de vente / {unite} (FCFA) *<input type="number" inputMode="numeric" value={prixVente} onChange={e => setPrixVente(e.target.value)} placeholder="0" /></label>
+
+          {/* Section détail — visible seulement si l'unité n'est pas "Unité" */}
+          {unite !== 'Unité' && (
+            <div style={{
+              background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 12,
+              padding: 14, margin: '10px 0',
+            }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#92400e', marginBottom: 8 }}>
+                📦 Vente au détail <span style={{ fontWeight: 400, fontSize: 12 }}>(optionnel)</span>
+              </div>
+              <label style={{ fontSize: 13 }}>
+                Nombre d'unités par {unite.toLowerCase()}
+                <input type="number" inputMode="numeric" value={qteParGros}
+                  onChange={e => setQteParGros(e.target.value)}
+                  placeholder={`Ex : 12 unités par ${unite.toLowerCase()}`} />
+              </label>
+              <label style={{ fontSize: 13 }}>
+                Nom de l'unité au détail
+                <input value={uniteDetail} onChange={e => setUniteDetail(e.target.value)}
+                  placeholder="Ex : bouteille, sachet, pièce" />
+              </label>
+              <label style={{ fontSize: 13 }}>
+                Prix de vente au détail (FCFA)
+                <input type="number" inputMode="numeric" value={prixDetail}
+                  onChange={e => setPrixDetail(e.target.value)}
+                  placeholder={`Prix par ${uniteDetail || 'unité'}`} />
+              </label>
+            </div>
+          )}
+
           <label>Stock initial ({unite.toLowerCase()}s)<input type="number" inputMode="numeric" value={stock} onChange={e => setStock(e.target.value)} placeholder="0" /></label>
           {message && <p className="erreur">{message}</p>}
           <button type="submit">{edition ? 'Enregistrer' : 'Ajouter'}</button>
@@ -193,8 +238,13 @@ export default function Produits({ onRetour }) {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               {/* Prix de vente */}
               <div style={{ background: '#eff6ff', borderRadius: 10, padding: 10, textAlign: 'center' }}>
-                <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 2 }}>💰 Prix de vente{u ? ` / ${u}` : ''}</div>
+                <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 2 }}>💰 Prix{u ? ` / ${u}` : ''}</div>
                 <div style={{ fontSize: 20, fontWeight: 700, color: '#1e40af' }}>{formatMontant(p.prixVente)}</div>
+                {p.prixDetail > 0 && (
+                  <div style={{ fontSize: 11, color: '#92400e', marginTop: 4, fontWeight: 600 }}>
+                    Détail : {formatMontant(p.prixDetail)}/{p.uniteDetail || 'unité'}
+                  </div>
+                )}
               </div>
 
               {/* Stock */}

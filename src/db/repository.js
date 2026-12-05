@@ -99,12 +99,19 @@ export async function enregistrerVente({ clientId, clientNom, lignes, montantTot
       prixUnitaire: ligne.prixUnitaire,
       prixAchat: ligne.prixAchat || 0,
       sousTotal: ligne.quantite * ligne.prixUnitaire,
+      typeVente: ligne.typeVente || 'gros',
+      qteParGros: ligne.qteParGros || 1,
     });
 
-    // Diminuer le stock
+    // Diminuer le stock (pour vente au détail, convertir en unité gros)
     const produit = await tx.objectStore('produits').get(ligne.produitId);
     if (produit) {
-      produit.stock = Math.max(0, (produit.stock || 0) - ligne.quantite);
+      let reduction = ligne.quantite;
+      if (ligne.typeVente === 'detail' && ligne.qteParGros > 1) {
+        reduction = ligne.quantite / ligne.qteParGros;
+      }
+      produit.stock = Math.max(0, (produit.stock || 0) - reduction);
+      produit.stock = Math.round(produit.stock * 100) / 100;
       await tx.objectStore('produits').put(produit);
     }
   }
@@ -140,12 +147,17 @@ export async function annulerVente(venteId, motif) {
   const vente = await tx.objectStore('ventes').get(venteId);
   if (!vente || vente.statut === 'annule') throw new Error('Vente introuvable ou déjà annulée.');
 
-  // Restaurer le stock
+  // Restaurer le stock (pour vente au détail, convertir en unité gros)
   const lignes = await tx.objectStore('lignesVente').index('venteId').getAll(venteId);
   for (const ligne of lignes) {
     const produit = await tx.objectStore('produits').get(ligne.produitId);
     if (produit) {
-      produit.stock = (produit.stock || 0) + ligne.quantite;
+      let ajout = ligne.quantite;
+      if (ligne.typeVente === 'detail' && ligne.qteParGros > 1) {
+        ajout = ligne.quantite / ligne.qteParGros;
+      }
+      produit.stock = (produit.stock || 0) + ajout;
+      produit.stock = Math.round(produit.stock * 100) / 100;
       await tx.objectStore('produits').put(produit);
     }
   }
