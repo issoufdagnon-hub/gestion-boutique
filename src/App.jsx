@@ -12,8 +12,9 @@ import { demanderStockagePersistant } from './db/repository.js';
 import { verifierFichier, restaurer, produireFichier, sauvegarderManuellement } from './db/sauvegarde.js';
 import { lirePinEtTentatives } from './db/pinRepository.js';
 import { estActivee, obtenirDeviceId } from './security/activation.js';
+import { ModeProvider } from './contexts/ModeContext.jsx';
 
-export default function App() {
+function AppContenu() {
   const [ecran, setEcran] = useState('chargement');
   const [message, setMessage] = useState('');
   const [deviceId, setDeviceId] = useState('');
@@ -128,5 +129,13 @@ export default function App() {
       onSauvegarder={sauvegarder}
       onRestaurer={choisirRestauration}
     />
+  );
+}
+
+export default function App() {
+  return (
+    <ModeProvider>
+      <AppContenu />
+    </ModeProvider>
   );
 }

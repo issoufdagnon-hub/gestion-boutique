@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { lireProduits, ajouterProduit, modifierProduit, ajouterApprovisionnement } from '../db/repository.js';
 import { journaliser } from '../db/sauvegarde.js';
+import { useMode } from '../contexts/ModeContext.jsx';
 
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`;
 
@@ -8,6 +9,8 @@ const CATEGORIES = ['Alimentaire', 'Électronique', 'Quincaillerie', 'Vêtement'
 const UNITES = ['Unité', 'Sac', 'Carton', 'Kilo'];
 
 export default function Produits({ onRetour }) {
+  const { mode } = useMode();
+  const estP = mode === 'patron';
   const [produits, setProduits] = useState([]);
   const [vue, setVue] = useState('liste');
   const [edition, setEdition] = useState(null);
@@ -161,7 +164,7 @@ export default function Produits({ onRetour }) {
         <button className="secondaire petit" onClick={onRetour}>← Accueil</button>
         <h1>Produits ({produits.length})</h1>
       </div>
-      <button onClick={nouveau}>+ Ajouter un produit</button>
+      {estP && <button onClick={nouveau}>+ Ajouter un produit</button>}
       <div className="bloc-recherche">
         <input value={rech} onChange={e => setRech(e.target.value)} placeholder="🔍 Rechercher un produit..." />
       </div>
@@ -180,10 +183,10 @@ export default function Produits({ onRetour }) {
                 <strong style={{ fontSize: 17 }}>{p.nom}</strong>
                 {p.categorie && <span style={{ fontSize: 12, color: '#6b7280', marginLeft: 6 }}>· {p.categorie}</span>}
               </div>
-              <button onClick={() => preparer(p)} style={{
+              {estP && <button onClick={() => preparer(p)} style={{
                 width: 'auto', margin: 0, padding: '6px 12px', fontSize: 12,
                 background: '#dbeafe', color: '#1e40af', borderRadius: 8,
-              }}>✏️ Modifier</button>
+              }}>✏️ Modifier</button>}
             </div>
 
             {/* Infos prix et stock — format tableau clair */}
@@ -204,8 +207,8 @@ export default function Produits({ onRetour }) {
               </div>
             </div>
 
-            {/* Prix d'achat + bénéfice */}
-            {p.prixAchat > 0 && (
+            {/* Prix d'achat + bénéfice (patron seulement) */}
+            {estP && p.prixAchat > 0 && (
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 13, color: '#374151' }}>
                 <span>Achat : <strong>{formatMontant(p.prixAchat)}</strong>{u ? `/${u}` : ''}</span>
                 <span>Bénéfice : <strong style={{ color: benefice > 0 ? '#16a34a' : '#dc2626' }}>{formatMontant(benefice)}</strong>{u ? `/${u}` : ''}</span>
