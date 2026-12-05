@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { lireProduits, ajouterProduit, modifierProduit } from '../db/repository.js';
+import { lireProduits, ajouterProduit, modifierProduit, ajouterApprovisionnement } from '../db/repository.js';
 import { journaliser } from '../db/sauvegarde.js';
 
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`;
@@ -12,6 +12,11 @@ export default function Produits({ onRetour }) {
   const [vue, setVue] = useState('liste');
   const [edition, setEdition] = useState(null);
   const [rech, setRech] = useState('');
+  // Approvisionnement rapide
+  const [approProduit, setApproProduit] = useState(null);
+  const [approQte, setApproQte] = useState('');
+  const [approPrix, setApproPrix] = useState('');
+  const [approMsg, setApproMsg] = useState('');
 
   // Formulaire
   const [nom, setNom] = useState('');
@@ -78,6 +83,33 @@ export default function Produits({ onRetour }) {
     setVue('liste');
   }
 
+  function onAppro(p) {
+    setApproProduit(p);
+    setApproQte('');
+    setApproPrix(String(p.prixAchat || ''));
+    setApproMsg('');
+  }
+
+  async function validerAppro(e) {
+    e.preventDefault();
+    const qte = parseInt(approQte) || 0;
+    if (qte <= 0) return setApproMsg('La quantité est obligatoire.');
+    const prix = parseInt(approPrix) || 0;
+    try {
+      await ajouterApprovisionnement({
+        produitId: approProduit.id,
+        nomProduit: approProduit.nom,
+        quantite: qte,
+        prixAchatUnit: prix,
+        fournisseur: '',
+      });
+      await charger();
+      setApproProduit(null);
+    } catch (err) {
+      setApproMsg(err.message);
+    }
+  }
+
   const liste = produits.filter(p => !rech || p.nom.toLowerCase().includes(rech.toLowerCase()) || (p.categorie || '').toLowerCase().includes(rech.toLowerCase()));
 
   if (vue === 'form') {
@@ -133,18 +165,102 @@ export default function Produits({ onRetour }) {
       <div className="bloc-recherche">
         <input value={rech} onChange={e => setRech(e.target.value)} placeholder="🔍 Rechercher un produit..." />
       </div>
-      {liste.map(p => (
-        <div className="carte" key={p.id} onClick={() => preparer(p)} style={{ cursor: 'pointer' }}>
-          <strong>{p.nom}</strong>
-          {p.categorie && <span className="info"> · {p.categorie}</span>}
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-            <span>Vente : <strong>{formatMontant(p.prixVente)}</strong>{p.unite && p.unite !== 'Unité' ? `/${p.unite.toLowerCase()}` : ''}</span>
-            <span>Stock : <strong className={p.stock < 5 ? 'neg' : 'pos'}>{p.stock}</strong></span>
+      {liste.map(p => {
+        const u = (p.unite && p.unite !== 'Unité') ? p.unite.toLowerCase() : '';
+        const benefice = p.prixAchat > 0 ? p.prixVente - p.prixAchat : 0;
+        const stockBas = p.stock < 5;
+        return (
+          <div key={p.id} style={{
+            background: '#fff', borderRadius: 16, padding: 16, margin: '10px 0',
+            boxShadow: '0 1px 4px rgba(0,0,0,.08)', borderLeft: stockBas ? '4px solid #dc2626' : '4px solid #1e40af',
+          }}>
+            {/* En-tête : nom + catégorie */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <div>
+                <strong style={{ fontSize: 17 }}>{p.nom}</strong>
+                {p.categorie && <span style={{ fontSize: 12, color: '#6b7280', marginLeft: 6 }}>· {p.categorie}</span>}
+              </div>
+              <button onClick={() => preparer(p)} style={{
+                width: 'auto', margin: 0, padding: '6px 12px', fontSize: 12,
+                background: '#dbeafe', color: '#1e40af', borderRadius: 8,
+              }}>✏️ Modifier</button>
+            </div>
+
+            {/* Infos prix et stock — format tableau clair */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              {/* Prix de vente */}
+              <div style={{ background: '#eff6ff', borderRadius: 10, padding: 10, textAlign: 'center' }}>
+                <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 2 }}>💰 Prix de vente{u ? ` / ${u}` : ''}</div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#1e40af' }}>{formatMontant(p.prixVente)}</div>
+              </div>
+
+              {/* Stock */}
+              <div style={{
+                background: stockBas ? '#fef2f2' : '#f0fdf4', borderRadius: 10, padding: 10, textAlign: 'center',
+              }}>
+                <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 2 }}>📦 Stock{u ? ` (${u}s)` : ''}</div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: stockBas ? '#dc2626' : '#16a34a' }}>{p.stock}</div>
+                {stockBas && <div style={{ fontSize: 10, color: '#dc2626', fontWeight: 600 }}>⚠️ Stock bas !</div>}
+              </div>
+            </div>
+
+            {/* Prix d'achat + bénéfice */}
+            {p.prixAchat > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 13, color: '#374151' }}>
+                <span>Achat : <strong>{formatMontant(p.prixAchat)}</strong>{u ? `/${u}` : ''}</span>
+                <span>Bénéfice : <strong style={{ color: benefice > 0 ? '#16a34a' : '#dc2626' }}>{formatMontant(benefice)}</strong>{u ? `/${u}` : ''}</span>
+              </div>
+            )}
+
+            {/* Bouton Approvisionnement */}
+            <button onClick={(e) => { e.stopPropagation(); onAppro(p); }} style={{
+              marginTop: 10, background: '#dc2626', color: '#fff', padding: '10px 0',
+              fontSize: 14, fontWeight: 700, borderRadius: 10, width: '100%',
+            }}>🚛 + Nouvel approvisionnement</button>
           </div>
-          {p.prixAchat > 0 && <span className="info">Achat : {formatMontant(p.prixAchat)} · Bénéfice : {formatMontant(p.prixVente - p.prixAchat)}/{(p.unite || 'unité').toLowerCase()}</span>}
-        </div>
-      ))}
+        );
+      })}
       {liste.length === 0 && <p className="info" style={{ textAlign: 'center' }}>Aucun produit. Ajoutez-en un !</p>}
+
+      {/* Popup approvisionnement rapide */}
+      {approProduit && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center',
+          justifyContent: 'center', zIndex: 1000,
+        }} onClick={() => setApproProduit(null)}>
+          <div style={{
+            background: '#fff', borderRadius: 16, padding: 20, width: '88%',
+            maxWidth: 360, boxShadow: '0 8px 32px rgba(0,0,0,0.25)',
+          }} onClick={e => e.stopPropagation()}>
+            <h3 style={{ margin: '0 0 4px', fontSize: 17, textAlign: 'center' }}>🚛 Approvisionnement</h3>
+            <p style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 700, textAlign: 'center', color: '#1e40af' }}>{approProduit.nom}</p>
+
+            <form onSubmit={validerAppro}>
+              <label style={{ fontSize: 14, color: '#374151' }}>
+                Quantité ({(approProduit.unite || 'unité').toLowerCase()}s) *
+                <input type="number" inputMode="numeric" value={approQte}
+                  onChange={e => setApproQte(e.target.value)} placeholder="Ex : 10"
+                  style={{ marginBottom: 10 }} />
+              </label>
+              <label style={{ fontSize: 14, color: '#dc2626', fontWeight: 600 }}>
+                💲 Nouveau prix d'achat / {(approProduit.unite || 'unité').toLowerCase()} (FCFA)
+                <input type="number" inputMode="numeric" value={approPrix}
+                  onChange={e => setApproPrix(e.target.value)} placeholder="0"
+                  style={{ borderColor: '#fca5a5', marginBottom: 6 }} />
+                <span style={{ fontSize: 11, color: '#9ca3af', display: 'block', marginBottom: 10 }}>
+                  ⚠️ Le prix peut varier — vérifiez le nouveau prix
+                </span>
+              </label>
+              {approMsg && <p className="erreur">{approMsg}</p>}
+              <button type="submit" style={{ background: '#dc2626' }}>✅ Confirmer l'approvisionnement</button>
+              <button type="button" onClick={() => setApproProduit(null)} style={{
+                background: '#f3f4f6', color: '#666', marginTop: 6,
+              }}>Annuler</button>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

@@ -8,6 +8,27 @@ const formatDate = (d) => {
     '\n' + dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 };
 
+function calculerResume(ventes) {
+  const maintenant = new Date();
+  const debutJour = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
+  const jourSemaine = maintenant.getDay() === 0 ? 6 : maintenant.getDay() - 1; // Lundi = 0
+  const debutSemaine = new Date(debutJour);
+  debutSemaine.setDate(debutSemaine.getDate() - jourSemaine);
+  const debutMois = new Date(maintenant.getFullYear(), maintenant.getMonth(), 1);
+
+  const actives = ventes.filter(v => v.statut !== 'annule');
+  let jour = 0, semaine = 0, mois = 0;
+  let nJour = 0, nSemaine = 0, nMois = 0;
+
+  for (const v of actives) {
+    const d = new Date(v.dateHeure);
+    if (d >= debutMois) { mois += v.montantTotal; nMois++; }
+    if (d >= debutSemaine) { semaine += v.montantTotal; nSemaine++; }
+    if (d >= debutJour) { jour += v.montantTotal; nJour++; }
+  }
+  return { jour, semaine, mois, nJour, nSemaine, nMois };
+}
+
 export default function Historique({ onRetour }) {
   const [onglet, setOnglet] = useState('ventes');
   const [ventes, setVentes] = useState([]);
@@ -23,6 +44,8 @@ export default function Historique({ onRetour }) {
       setAppros(a.sort((a, b) => new Date(b.dateHeure) - new Date(a.dateHeure)));
     })();
   }, []);
+
+  const resume = calculerResume(ventes);
 
   async function voirDetail(vente) {
     const lignes = await lireLignesVente(vente.id);
@@ -103,6 +126,37 @@ export default function Historique({ onRetour }) {
         <button className={onglet === 'ventes' ? 'actif' : ''} onClick={() => setOnglet('ventes')}>Ventes ({ventes.length})</button>
         <button className={onglet === 'appros' ? 'actif' : ''} onClick={() => setOnglet('appros')}>Approvisionnements ({appros.length})</button>
       </div>
+
+      {onglet === 'ventes' && (
+        <div style={{ background: '#fff', borderRadius: 14, padding: 14, margin: '10px 0', boxShadow: '0 1px 3px rgba(0,0,0,.08)' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+            <thead>
+              <tr style={{ borderBottom: '2px solid #93c5fd' }}>
+                <th style={{ textAlign: 'left', padding: '6px 8px', color: '#1e40af', fontSize: 12 }}>PÉRIODE</th>
+                <th style={{ textAlign: 'center', padding: '6px 8px', color: '#1e40af', fontSize: 12 }}>VENTES</th>
+                <th style={{ textAlign: 'right', padding: '6px 8px', color: '#1e40af', fontSize: 12 }}>TOTAL</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
+                <td style={{ padding: '10px 8px', fontWeight: 600 }}>📅 Aujourd'hui</td>
+                <td style={{ textAlign: 'center', padding: '10px 8px' }}>{resume.nJour}</td>
+                <td style={{ textAlign: 'right', padding: '10px 8px', fontWeight: 700, color: '#1e40af' }}>{formatMontant(resume.jour)}</td>
+              </tr>
+              <tr style={{ borderBottom: '1px solid #e5e7eb', background: '#f0f9ff' }}>
+                <td style={{ padding: '10px 8px', fontWeight: 600 }}>📆 Cette semaine</td>
+                <td style={{ textAlign: 'center', padding: '10px 8px' }}>{resume.nSemaine}</td>
+                <td style={{ textAlign: 'right', padding: '10px 8px', fontWeight: 700, color: '#1e40af' }}>{formatMontant(resume.semaine)}</td>
+              </tr>
+              <tr>
+                <td style={{ padding: '10px 8px', fontWeight: 600 }}>🗓️ Ce mois</td>
+                <td style={{ textAlign: 'center', padding: '10px 8px' }}>{resume.nMois}</td>
+                <td style={{ textAlign: 'right', padding: '10px 8px', fontWeight: 700, color: '#1e40af', fontSize: 16 }}>{formatMontant(resume.mois)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="bloc-recherche">
         <input value={filtre} onChange={e => setFiltre(e.target.value)}
