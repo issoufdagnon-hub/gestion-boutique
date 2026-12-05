@@ -37,7 +37,7 @@ jobs:
           npx cap sync android
 
       - name: Générer les icônes Android
-        run: bash scripts/generate-icons.sh
+        run: node scripts/generate-icons.js
 
       - name: Configurer la signature fixe
         env:
