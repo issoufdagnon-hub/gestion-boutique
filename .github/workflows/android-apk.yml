@@ -36,6 +36,9 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Générer les icônes Android
+        run: bash scripts/generate-icons.sh
+
       - name: Configurer la signature fixe
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
