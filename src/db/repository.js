@@ -215,6 +215,29 @@ export async function lireApprovisionnements() {
   return db.getAll('approvisionnements');
 }
 
+// Corriger le montant payé d'une vente (en cas d'erreur d'enregistrement)
+export async function corrigerPaiementVente(venteId, nouveauMontantPaye, motif) {
+  const db = await openDatabase();
+  const tx = db.transaction(['ventes', 'journal_audit'], 'readwrite');
+
+  const vente = await tx.objectStore('ventes').get(venteId);
+  if (!vente) throw new Error('Vente introuvable.');
+
+  const ancien = vente.montantPaye;
+  vente.montantPaye = nouveauMontantPaye;
+  vente.typePaiement = nouveauMontantPaye >= vente.montantTotal ? 'comptant' : 'credit';
+  await tx.objectStore('ventes').put(vente);
+
+  await tx.objectStore('journal_audit').add({
+    id: crypto.randomUUID(), dateHeure: new Date().toISOString(), action: 'CORRECTION_PAIEMENT',
+    entite: 'vente', entiteId: venteId,
+    avant: { montantPaye: ancien }, apres: { montantPaye: nouveauMontantPaye },
+    motif: motif || 'Correction de paiement', operationId: null,
+  });
+
+  await tx.done;
+}
+
 // === PAIEMENTS ===
 
 export async function enregistrerPaiement({ venteId, clientId, montant, motif }) {
