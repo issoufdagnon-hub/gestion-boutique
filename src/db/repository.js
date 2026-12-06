@@ -177,6 +177,68 @@ export async function annulerVente(venteId, motif) {
   await tx.done;
 }
 
+export async function modifierVente(venteId, lignesModifiees, nouveauMontantPaye) {
+  const db = await openDatabase();
+  const tx = db.transaction(['ventes', 'lignesVente', 'produits', 'journal_audit'], 'readwrite');
+
+  const vente = await tx.objectStore('ventes').get(venteId);
+  if (!vente || vente.statut === 'annule') throw new Error('Vente introuvable ou annulée.');
+
+  const anciennesLignes = await tx.objectStore('lignesVente').index('venteId').getAll(venteId);
+  const ancienTotal = vente.montantTotal;
+
+  // Ajuster le stock pour chaque ligne modifiée
+  for (const lm of lignesModifiees) {
+    const ancienne = anciennesLignes.find(l => l.id === lm.id);
+    if (!ancienne) continue;
+
+    const produit = await tx.objectStore('produits').get(ancienne.produitId);
+    if (produit) {
+      // Restaurer l'ancien stock
+      let ancienneReduction = ancienne.quantite;
+      if (ancienne.typeVente === 'detail' && ancienne.qteParGros > 1) {
+        ancienneReduction = ancienne.quantite / ancienne.qteParGros;
+      }
+      produit.stock = (produit.stock || 0) + ancienneReduction;
+
+      // Appliquer la nouvelle réduction
+      let nouvelleReduction = lm.quantite;
+      if (ancienne.typeVente === 'detail' && ancienne.qteParGros > 1) {
+        nouvelleReduction = lm.quantite / ancienne.qteParGros;
+      }
+      produit.stock = Math.max(0, produit.stock - nouvelleReduction);
+      produit.stock = Math.round(produit.stock * 100) / 100;
+      await tx.objectStore('produits').put(produit);
+    }
+
+    // Mettre à jour la ligne
+    ancienne.quantite = lm.quantite;
+    ancienne.prixUnitaire = lm.prixUnitaire;
+    ancienne.sousTotal = lm.quantite * lm.prixUnitaire;
+    await tx.objectStore('lignesVente').put(ancienne);
+  }
+
+  // Recalculer le total
+  const toutesLignes = await tx.objectStore('lignesVente').index('venteId').getAll(venteId);
+  const nouveauTotal = toutesLignes.reduce((s, l) => s + l.sousTotal, 0);
+
+  vente.montantTotal = nouveauTotal;
+  vente.montantPaye = Math.min(nouveauMontantPaye ?? vente.montantPaye, nouveauTotal);
+  vente.typePaiement = vente.montantPaye >= nouveauTotal ? 'comptant' : 'credit';
+  await tx.objectStore('ventes').put(vente);
+
+  await tx.objectStore('journal_audit').add({
+    id: crypto.randomUUID(), dateHeure: new Date().toISOString(), action: 'MODIFICATION_VENTE',
+    entite: 'vente', entiteId: venteId,
+    avant: { montantTotal: ancienTotal },
+    apres: { montantTotal: nouveauTotal, lignesModifiees: lignesModifiees.length },
+    motif: 'Modification de vente', operationId: null,
+  });
+
+  await tx.done;
+  return { ...vente, montantTotal: nouveauTotal };
+}
+
 export async function lireVentes() {
   const db = await openDatabase();
   return db.getAll('ventes');
