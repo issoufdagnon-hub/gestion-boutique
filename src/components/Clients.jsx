@@ -1,13 +1,9 @@
 import { useEffect, useState } from 'react';
 import { lireClients, ajouterClient, modifierClient, lireVentes, lireLignesVente, enregistrerPaiement, corrigerPaiementVente } from '../db/repository.js';
-import { useMode } from '../contexts/ModeContext.jsx';
-
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`;
 const dateFr = (iso) => new Date(iso).toLocaleString('fr-FR', { timeZone: 'Africa/Bamako', dateStyle: 'short', timeStyle: 'short' });
 
 export default function Clients({ onRetour }) {
-  const { mode } = useMode();
-  const estP = mode === 'patron';
   const [clients, setClients] = useState([]);
   const [dettes, setDettes] = useState({});
   const [vue, setVue] = useState('liste');
@@ -156,7 +152,7 @@ export default function Clients({ onRetour }) {
             <div style={{ fontSize: 16, fontWeight: 700 }}>{selection.nom}</div>
             {selection.telephone && <div style={{ fontSize: 13, color: '#6b7280' }}>📱 {selection.telephone}</div>}
           </div>
-          {estP && <button onClick={() => preparer(selection)} style={{
+          <button onClick={() => preparer(selection)} style={{
             width: 'auto', margin: 0, padding: '6px 14px', fontSize: 12,
             background: '#dbeafe', color: '#1e40af', borderRadius: 8,
           }}>✏️ Modifier</button>}
@@ -221,10 +217,10 @@ export default function Clients({ onRetour }) {
                       flex: 1, background: '#059669', color: '#fff', padding: '10px 0',
                       fontSize: 13, fontWeight: 700, borderRadius: 10, margin: 0,
                     }}>💵 Payer</button>
-                    {estP && <button onClick={() => setCorrectionPopup(v)} style={{
+                    <button onClick={() => setCorrectionPopup(v)} style={{
                       flex: 1, background: '#f59e0b', color: '#fff', padding: '10px 0',
                       fontSize: 13, fontWeight: 700, borderRadius: 10, margin: 0,
-                    }}>🔧 Corriger</button>}
+                    }}>🔧 Corriger</button>
                   </div>
 
                   {/* Input paiement inline */}
@@ -279,13 +275,11 @@ export default function Clients({ onRetour }) {
                     Total : <strong>{formatMontant(v.montantTotal)}</strong>
                   </div>
 
-                  {/* Bouton correction (patron uniquement) */}
-                  {estP && (
-                    <button onClick={() => setCorrectionPopup(v)} style={{
-                      marginTop: 8, background: '#f59e0b', color: '#fff', padding: '8px 0',
-                      fontSize: 12, fontWeight: 700, borderRadius: 8, width: '100%',
-                    }}>🔧 Corriger le paiement</button>
-                  )}
+                  {/* Bouton correction */}
+                  <button onClick={() => setCorrectionPopup(v)} style={{
+                    marginTop: 8, background: '#f59e0b', color: '#fff', padding: '8px 0',
+                    fontSize: 12, fontWeight: 700, borderRadius: 8, width: '100%',
+                  }}>🔧 Corriger le paiement</button>
                 </div>
               );
             })}
