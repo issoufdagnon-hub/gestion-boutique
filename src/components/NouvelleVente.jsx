@@ -94,21 +94,23 @@ export default function NouvelleVente({ onRetour }) {
     setEnCours(true);
 
     let cId = clientId;
-    let cNom = clientNom;
+    let cNom = '';
 
-    if (typePaiement === 'credit') {
-      if (clientId === '_nouveau') {
-        if (!nouveauClient.trim()) { setEnCours(false); return setMessage('Entrez le nom du client.'); }
-        const c = await ajouterClient({ nom: nouveauClient.trim(), telephone: '' });
-        cId = c.id;
-        cNom = c.nom;
-      } else if (!clientId) {
-        setEnCours(false);
-        return setMessage('Sélectionnez un client pour le crédit.');
-      } else {
-        const c = clients.find(x => x.id === clientId);
-        cNom = c?.nom || '';
-      }
+    // Gérer le client (nouveau client ou existant)
+    if (clientId === '_nouveau') {
+      if (!nouveauClient.trim()) { setEnCours(false); return setMessage('Entrez le nom du client.'); }
+      const c = await ajouterClient({ nom: nouveauClient.trim(), telephone: '' });
+      cId = c.id;
+      cNom = c.nom;
+    } else if (clientId) {
+      const c = clients.find(x => x.id === clientId);
+      cNom = c?.nom || '';
+    }
+
+    // En crédit, le client est obligatoire
+    if (typePaiement === 'credit' && !cId) {
+      setEnCours(false);
+      return setMessage('Sélectionnez un client pour le crédit.');
     }
 
     const paye = typePaiement === 'comptant' ? total : (parseInt(montantPaye) || 0);
@@ -126,8 +128,8 @@ export default function NouvelleVente({ onRetour }) {
 
     try {
       await enregistrerVente({
-        clientId: typePaiement === 'credit' ? cId : null,
-        clientNom: typePaiement === 'credit' ? cNom : 'Comptant',
+        clientId: cId || null,
+        clientNom: cNom || 'Comptant',
         lignes: lignesFinales,
         montantTotal: total,
         montantPaye: paye,
@@ -156,6 +158,20 @@ export default function NouvelleVente({ onRetour }) {
         </div>
 
         <form onSubmit={valider}>
+          {/* Sélection du client (optionnel en comptant, obligatoire en crédit) */}
+          <div className="bloc-edition" style={{ marginBottom: 12 }}>
+            <label>👤 Client
+              <select value={clientId} onChange={e => setClientId(e.target.value)}>
+                <option value="">-- Sans client (comptant) --</option>
+                {clients.map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}
+                <option value="_nouveau">+ Nouveau client</option>
+              </select>
+            </label>
+            {clientId === '_nouveau' && (
+              <label>Nom du nouveau client<input value={nouveauClient} onChange={e => setNouveauClient(e.target.value)} placeholder="Nom" /></label>
+            )}
+          </div>
+
           <div className="onglets">
             <button type="button" className={typePaiement === 'comptant' ? 'actif' : ''} onClick={() => setTypePaiement('comptant')}>💵 Comptant</button>
             <button type="button" className={typePaiement === 'credit' ? 'actif' : ''} onClick={() => setTypePaiement('credit')}>📝 Crédit</button>
@@ -163,16 +179,7 @@ export default function NouvelleVente({ onRetour }) {
 
           {typePaiement === 'credit' && (
             <div className="bloc-edition">
-              <label>Client *
-                <select value={clientId} onChange={e => setClientId(e.target.value)}>
-                  <option value="">-- Choisir --</option>
-                  {clients.map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}
-                  <option value="_nouveau">+ Nouveau client</option>
-                </select>
-              </label>
-              {clientId === '_nouveau' && (
-                <label>Nom du nouveau client<input value={nouveauClient} onChange={e => setNouveauClient(e.target.value)} placeholder="Nom" /></label>
-              )}
+              {!clientId && <p className="erreur">⚠️ Sélectionnez un client pour le crédit.</p>}
               <label>Montant payé maintenant (FCFA)
                 <input type="number" inputMode="numeric" value={montantPaye} onChange={e => setMontantPaye(e.target.value)} placeholder="0" />
               </label>

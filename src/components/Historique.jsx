@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { lireVentes, lireLignesVente, lireApprovisionnements } from '../db/repository.js';
+import { lireVentes, lireLignesVente, lireApprovisionnements, annulerVente } from '../db/repository.js';
 
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`;
 const formatDate = (d) => {
@@ -36,14 +36,15 @@ export default function Historique({ onRetour }) {
   const [detailVente, setDetailVente] = useState(null);
   const [lignesDetail, setLignesDetail] = useState([]);
   const [filtre, setFiltre] = useState('');
+  const [msg, setMsg] = useState('');
 
-  useEffect(() => {
-    (async () => {
-      const [v, a] = await Promise.all([lireVentes(), lireApprovisionnements()]);
-      setVentes(v.sort((a, b) => new Date(b.dateHeure) - new Date(a.dateHeure)));
-      setAppros(a.sort((a, b) => new Date(b.dateHeure) - new Date(a.dateHeure)));
-    })();
-  }, []);
+  async function charger() {
+    const [v, a] = await Promise.all([lireVentes(), lireApprovisionnements()]);
+    setVentes(v.sort((a, b) => new Date(b.dateHeure) - new Date(a.dateHeure)));
+    setAppros(a.sort((a, b) => new Date(b.dateHeure) - new Date(a.dateHeure)));
+  }
+
+  useEffect(() => { charger(); }, []);
 
   const resume = calculerResume(ventes);
 
@@ -51,6 +52,27 @@ export default function Historique({ onRetour }) {
     const lignes = await lireLignesVente(vente.id);
     setLignesDetail(lignes);
     setDetailVente(vente);
+    setMsg('');
+  }
+
+  async function confirmerAnnulation(vente) {
+    const motif = window.prompt('Motif de l\'annulation (retour produit, erreur…) :');
+    if (!motif) return;
+    if (!window.confirm(`Annuler cette vente de ${formatMontant(vente.montantTotal)} ?\n\nLe stock sera restauré.\nMotif : ${motif}`)) return;
+    try {
+      await annulerVente(vente.id, motif);
+      await charger();
+      // Recharger le détail avec le statut mis à jour
+      const venteMaj = ventes.find(v => v.id === vente.id);
+      if (venteMaj) {
+        setDetailVente({ ...vente, statut: 'annule', motifAnnulation: motif });
+      } else {
+        setDetailVente(null);
+      }
+      setMsg('✅ Vente annulée. Le stock a été restauré.');
+    } catch (err) {
+      setMsg('❌ ' + err.message);
+    }
   }
 
   if (detailVente) {
@@ -103,6 +125,33 @@ export default function Historique({ onRetour }) {
             <strong style={{ width: 100, textAlign: 'right' }}>{formatMontant(l.quantite * l.prixUnitaire)}</strong>
           </div>
         ))}
+
+        {msg && (
+          <div style={{
+            background: msg.startsWith('✅') ? '#f0fdf4' : '#fef2f2',
+            border: `1px solid ${msg.startsWith('✅') ? '#86efac' : '#fca5a5'}`,
+            borderRadius: 10, padding: 10, textAlign: 'center',
+            color: msg.startsWith('✅') ? '#047857' : '#dc2626',
+            fontSize: 14, margin: '12px 0',
+          }}>{msg}</div>
+        )}
+
+        {/* Bouton annuler la vente (si pas déjà annulée) */}
+        {v.statut !== 'annule' && (
+          <button onClick={() => confirmerAnnulation(v)} style={{
+            marginTop: 14, background: '#dc2626', color: '#fff', padding: '12px 0',
+            fontSize: 15, fontWeight: 700, borderRadius: 10, width: '100%',
+          }}>❌ Annuler cette vente (retour / erreur)</button>
+        )}
+
+        {v.statut === 'annule' && (
+          <div style={{
+            marginTop: 14, background: '#f3f4f6', borderRadius: 10, padding: 12, textAlign: 'center',
+          }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#6b7280' }}>🚫 Vente annulée</div>
+            {v.motifAnnulation && <div style={{ fontSize: 13, color: '#9ca3af', marginTop: 4 }}>Motif : {v.motifAnnulation}</div>}
+          </div>
+        )}
       </main>
     );
   }
