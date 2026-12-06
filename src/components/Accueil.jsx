@@ -16,13 +16,18 @@ export default function Accueil({ rappel, message, onNaviguer, onSauvegarder, on
       const totalJour = ventesJour.reduce((s, v) => s + v.montantTotal, 0);
       const encaisseJour = ventesJour.reduce((s, v) => s + (v.montantPaye || 0), 0);
 
-      // Bénéfices du jour (prixVente - prixAchat par ligne)
+      // Bénéfices du jour (proportionnel au montant payé)
+      // Crédit non payé = pas de bénéfice, crédit partiellement payé = bénéfice partiel
       let beneficeJour = 0;
       for (const v of ventesJour) {
         const lignes = await lireLignesVente(v.id);
+        let beneficeBrut = 0;
         for (const l of lignes) {
-          beneficeJour += l.quantite * (l.prixUnitaire - (l.prixAchat || 0));
+          beneficeBrut += l.quantite * (l.prixUnitaire - (l.prixAchat || 0));
         }
+        // Ratio payé : si montantTotal = 10000 et montantPaye = 5000 → ratio = 0.5
+        const ratio = v.montantTotal > 0 ? Math.min(1, (v.montantPaye || 0) / v.montantTotal) : 1;
+        beneficeJour += Math.round(beneficeBrut * ratio);
       }
 
       // Dettes clients

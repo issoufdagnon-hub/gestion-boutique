@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { lireVentes, lireLignesVente, lireApprovisionnements, annulerVente } from '../db/repository.js';
+import { lireVentes, lireLignesVente, lireApprovisionnements, annulerVente, corrigerPaiementVente } from '../db/repository.js';
 
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`;
 const formatDate = (d) => {
@@ -37,6 +37,8 @@ export default function Historique({ onRetour }) {
   const [lignesDetail, setLignesDetail] = useState([]);
   const [filtre, setFiltre] = useState('');
   const [msg, setMsg] = useState('');
+  const [modifPaiement, setModifPaiement] = useState(false);
+  const [nouveauMontant, setNouveauMontant] = useState('');
 
   async function charger() {
     const [v, a] = await Promise.all([lireVentes(), lireApprovisionnements()]);
@@ -70,6 +72,24 @@ export default function Historique({ onRetour }) {
         setDetailVente(null);
       }
       setMsg('✅ Vente annulée. Le stock a été restauré.');
+    } catch (err) {
+      setMsg('❌ ' + err.message);
+    }
+  }
+
+  async function corrigerMontant(vente) {
+    const montant = parseInt(nouveauMontant, 10);
+    if (isNaN(montant) || montant < 0) return setMsg('❌ Montant invalide');
+    if (montant > vente.montantTotal) return setMsg('❌ Le montant payé ne peut pas dépasser le total');
+    const motif = window.prompt('Motif de la correction :');
+    if (!motif) return;
+    try {
+      await corrigerPaiementVente(vente.id, montant, motif);
+      await charger();
+      setDetailVente({ ...vente, montantPaye: montant, typePaiement: montant >= vente.montantTotal ? 'comptant' : 'credit' });
+      setModifPaiement(false);
+      setNouveauMontant('');
+      setMsg('✅ Paiement modifié avec succès');
     } catch (err) {
       setMsg('❌ ' + err.message);
     }
@@ -233,6 +253,49 @@ export default function Historique({ onRetour }) {
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
             border: 'none', margin: '0 0 8px',
           }}>📱 Envoyer la facture par WhatsApp</button>
+        )}
+
+        {/* Bouton modifier le paiement */}
+        {v.statut !== 'annule' && (
+          <>
+            <button onClick={() => { setModifPaiement(!modifPaiement); setNouveauMontant(String(v.montantPaye || 0)); setMsg(''); }} style={{
+              background: '#f59e0b', color: '#fff', padding: '12px 0',
+              fontSize: 14, fontWeight: 700, borderRadius: 10, width: '100%',
+              border: 'none', margin: '0 0 8px',
+            }}>🔧 Modifier le paiement</button>
+
+            {modifPaiement && (
+              <div style={{
+                background: '#fff', borderRadius: 12, padding: 14, margin: '0 0 8px',
+                boxShadow: '0 2px 8px rgba(0,0,0,.1)', border: '1px solid #f59e0b',
+              }}>
+                <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 8 }}>
+                  Total vente : <strong>{formatMontant(v.montantTotal)}</strong>
+                </div>
+                <div style={{ fontSize: 13, marginBottom: 8 }}>Nouveau montant payé :</div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input type="number" inputMode="numeric" value={nouveauMontant}
+                    onChange={e => setNouveauMontant(e.target.value)}
+                    placeholder="Montant payé"
+                    style={{ flex: 1, margin: 0, fontSize: 16, padding: '10px 12px', borderRadius: 8 }} />
+                  <button onClick={() => corrigerMontant(v)} style={{
+                    width: 'auto', margin: 0, padding: '10px 20px', background: '#059669', color: '#fff',
+                    borderRadius: 8, fontSize: 14, fontWeight: 700, border: 'none',
+                  }}>OK</button>
+                </div>
+                <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                  <button onClick={() => setNouveauMontant(String(v.montantTotal))} style={{
+                    flex: 1, margin: 0, padding: '8px 0', background: '#dbeafe', color: '#1e40af',
+                    borderRadius: 8, fontSize: 12, fontWeight: 600, border: 'none',
+                  }}>💯 Tout payé</button>
+                  <button onClick={() => setNouveauMontant('0')} style={{
+                    flex: 1, margin: 0, padding: '8px 0', background: '#fef2f2', color: '#dc2626',
+                    borderRadius: 8, fontSize: 12, fontWeight: 600, border: 'none',
+                  }}>0️⃣ Rien payé</button>
+                </div>
+              </div>
+            )}
+          </>
         )}
 
         {/* Bouton annuler la vente */}
