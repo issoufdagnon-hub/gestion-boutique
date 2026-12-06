@@ -75,56 +75,145 @@ export default function Historique({ onRetour }) {
     }
   }
 
+  function genererFactureTexte(v, lignes) {
+    const dt = new Date(v.dateHeure);
+    const dateTxt = dt.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const heureTxt = dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const reste = v.montantTotal - v.montantPaye;
+
+    let txt = `🧾 *FACTURE*\n`;
+    txt += `━━━━━━━━━━━━━━━━\n`;
+    txt += `📅 Date : ${dateTxt} à ${heureTxt}\n`;
+    txt += `👤 Client : ${v.clientNom || 'Comptant'}\n`;
+    txt += `━━━━━━━━━━━━━━━━\n\n`;
+    txt += `📦 *Articles :*\n`;
+
+    for (const l of lignes) {
+      txt += `  • ${l.nomProduit}\n`;
+      txt += `    ${l.quantite} × ${formatMontant(l.prixUnitaire)} = ${formatMontant(l.quantite * l.prixUnitaire)}\n`;
+    }
+
+    txt += `\n━━━━━━━━━━━━━━━━\n`;
+    txt += `💰 *TOTAL : ${formatMontant(v.montantTotal)}*\n`;
+
+    if (v.typePaiement === 'credit') {
+      txt += `✅ Payé : ${formatMontant(v.montantPaye)}\n`;
+      if (reste > 0) {
+        txt += `❌ Reste à payer : ${formatMontant(reste)}\n`;
+      }
+    } else {
+      txt += `✅ Payé comptant\n`;
+    }
+
+    txt += `━━━━━━━━━━━━━━━━\n`;
+    txt += `Merci pour votre achat ! 🙏`;
+    return txt;
+  }
+
+  function envoyerWhatsApp(v, lignes) {
+    const texte = genererFactureTexte(v, lignes);
+    const url = `https://wa.me/?text=${encodeURIComponent(texte)}`;
+    window.open(url, '_blank');
+  }
+
   if (detailVente) {
     const v = detailVente;
     const reste = v.montantTotal - v.montantPaye;
+    const dt = new Date(v.dateHeure);
+    const dateTxt = dt.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const heureTxt = dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
     return (
       <main>
         <div className="entete">
           <button className="secondaire petit" onClick={() => setDetailVente(null)}>← Historique</button>
-          <h1>Détail vente</h1>
-        </div>
-        <div className="carte">
-          <div className="ligne">
-            <span>Date</span>
-            <strong>{new Date(v.dateHeure).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</strong>
-          </div>
-          <div className="ligne">
-            <span>Client</span>
-            <strong>{v.clientNom || 'Comptant'}</strong>
-          </div>
-          <div className="ligne">
-            <span>Type</span>
-            <span className={v.statut === 'annule' ? 'badge-annule' : v.typePaiement === 'credit' ? 'badge-credit' : 'badge-comptant'}>
-              {v.statut === 'annule' ? 'Annulée' : v.typePaiement === 'credit' ? 'Crédit' : 'Comptant'}
-            </span>
-          </div>
-          <div className="ligne">
-            <span>Total</span>
-            <strong className="gros">{formatMontant(v.montantTotal)}</strong>
-          </div>
-          {v.typePaiement === 'credit' && (
-            <>
-              <div className="ligne">
-                <span>Payé</span>
-                <span>{formatMontant(v.montantPaye)}</span>
-              </div>
-              <div className="ligne">
-                <span>Reste</span>
-                <strong style={{ color: reste > 0 ? '#dc2626' : '#16a34a' }}>{formatMontant(reste)}</strong>
-              </div>
-            </>
-          )}
+          <h1>🧾 Facture</h1>
         </div>
 
-        <h2>Articles</h2>
-        {lignesDetail.map(l => (
-          <div className="ligne" key={l.id}>
-            <span style={{ flex: 1 }}>{l.nomProduit}</span>
-            <span>{l.quantite} × {formatMontant(l.prixUnitaire)}</span>
-            <strong style={{ width: 100, textAlign: 'right' }}>{formatMontant(l.quantite * l.prixUnitaire)}</strong>
+        {/* En-tête facture */}
+        <div style={{
+          background: '#fff', borderRadius: 16, padding: 16, margin: '0 0 12px',
+          boxShadow: '0 2px 8px rgba(0,0,0,.1)', border: '2px solid #1e40af',
+        }}>
+          <div style={{ textAlign: 'center', marginBottom: 12 }}>
+            <div style={{ fontSize: 20, fontWeight: 700, color: '#1e40af' }}>🏪 Gestion Boutique</div>
+            <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2 }}>FACTURE DE VENTE</div>
           </div>
-        ))}
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 10 }}>
+            <div>
+              <div style={{ color: '#6b7280' }}>📅 Date</div>
+              <strong>{dateTxt} à {heureTxt}</strong>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ color: '#6b7280' }}>👤 Client</div>
+              <strong>{v.clientNom || 'Comptant'}</strong>
+            </div>
+          </div>
+
+          {v.statut === 'annule' && (
+            <div style={{
+              background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 8,
+              padding: 8, textAlign: 'center', marginBottom: 10,
+            }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: '#dc2626' }}>🚫 VENTE ANNULÉE</span>
+              {v.motifAnnulation && <div style={{ fontSize: 12, color: '#9ca3af' }}>Motif : {v.motifAnnulation}</div>}
+            </div>
+          )}
+
+          {/* Tableau des articles */}
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginTop: 6 }}>
+            <thead>
+              <tr style={{ borderBottom: '2px solid #93c5fd' }}>
+                <th style={{ textAlign: 'left', padding: '6px 4px', color: '#1e40af', fontSize: 11 }}>ARTICLE</th>
+                <th style={{ textAlign: 'center', padding: '6px 4px', color: '#1e40af', fontSize: 11 }}>QTÉ</th>
+                <th style={{ textAlign: 'right', padding: '6px 4px', color: '#1e40af', fontSize: 11 }}>P.U.</th>
+                <th style={{ textAlign: 'right', padding: '6px 4px', color: '#1e40af', fontSize: 11 }}>TOTAL</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lignesDetail.map(l => (
+                <tr key={l.id} style={{ borderBottom: '1px solid #e5e7eb' }}>
+                  <td style={{ padding: '8px 4px', fontWeight: 500 }}>{l.nomProduit}</td>
+                  <td style={{ textAlign: 'center', padding: '8px 4px' }}>{l.quantite}</td>
+                  <td style={{ textAlign: 'right', padding: '8px 4px', fontSize: 12 }}>{formatMontant(l.prixUnitaire)}</td>
+                  <td style={{ textAlign: 'right', padding: '8px 4px', fontWeight: 700 }}>{formatMontant(l.quantite * l.prixUnitaire)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {/* Total */}
+          <div style={{
+            borderTop: '2px solid #1e40af', marginTop: 8, paddingTop: 10,
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+          }}>
+            <span style={{ fontSize: 16, fontWeight: 700, color: '#1e40af' }}>TOTAL</span>
+            <span style={{ fontSize: 22, fontWeight: 700, color: '#1e40af' }}>{formatMontant(v.montantTotal)}</span>
+          </div>
+
+          {/* Paiement */}
+          <div style={{ marginTop: 8, fontSize: 13 }}>
+            {v.typePaiement === 'credit' ? (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
+                  <span>✅ Payé</span>
+                  <strong style={{ color: '#059669' }}>{formatMontant(v.montantPaye)}</strong>
+                </div>
+                {reste > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
+                    <span>❌ Reste à payer</span>
+                    <strong style={{ color: '#dc2626' }}>{formatMontant(reste)}</strong>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div style={{ textAlign: 'center', color: '#059669', fontWeight: 600, padding: '4px 0' }}>
+                ✅ Payé comptant
+              </div>
+            )}
+          </div>
+        </div>
 
         {msg && (
           <div style={{
@@ -132,25 +221,27 @@ export default function Historique({ onRetour }) {
             border: `1px solid ${msg.startsWith('✅') ? '#86efac' : '#fca5a5'}`,
             borderRadius: 10, padding: 10, textAlign: 'center',
             color: msg.startsWith('✅') ? '#047857' : '#dc2626',
-            fontSize: 14, margin: '12px 0',
+            fontSize: 14, margin: '0 0 10px',
           }}>{msg}</div>
         )}
 
-        {/* Bouton annuler la vente (si pas déjà annulée) */}
+        {/* Bouton WhatsApp */}
         {v.statut !== 'annule' && (
-          <button onClick={() => confirmerAnnulation(v)} style={{
-            marginTop: 14, background: '#dc2626', color: '#fff', padding: '12px 0',
+          <button onClick={() => envoyerWhatsApp(v, lignesDetail)} style={{
+            background: '#25d366', color: '#fff', padding: '12px 0',
             fontSize: 15, fontWeight: 700, borderRadius: 10, width: '100%',
-          }}>❌ Annuler cette vente (retour / erreur)</button>
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+            border: 'none', margin: '0 0 8px',
+          }}>📱 Envoyer la facture par WhatsApp</button>
         )}
 
-        {v.statut === 'annule' && (
-          <div style={{
-            marginTop: 14, background: '#f3f4f6', borderRadius: 10, padding: 12, textAlign: 'center',
-          }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#6b7280' }}>🚫 Vente annulée</div>
-            {v.motifAnnulation && <div style={{ fontSize: 13, color: '#9ca3af', marginTop: 4 }}>Motif : {v.motifAnnulation}</div>}
-          </div>
+        {/* Bouton annuler la vente */}
+        {v.statut !== 'annule' && (
+          <button onClick={() => confirmerAnnulation(v)} style={{
+            background: '#dc2626', color: '#fff', padding: '12px 0',
+            fontSize: 14, fontWeight: 700, borderRadius: 10, width: '100%',
+            border: 'none',
+          }}>❌ Annuler cette vente (retour / erreur)</button>
         )}
       </main>
     );

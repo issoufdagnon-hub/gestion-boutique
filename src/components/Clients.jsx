@@ -59,7 +59,7 @@ export default function Clients({ onRetour }) {
     setSelection(c);
     const ventes = await lireVentes();
     const ventesC = ventes
-      .filter(v => v.clientId === c.id && v.statut === 'actif')
+      .filter(v => v.clientId === c.id)
       .sort((a, b) => b.dateHeure.localeCompare(a.dateHeure));
     setVentesClient(ventesC);
 
@@ -128,13 +128,40 @@ export default function Clients({ onRetour }) {
     await charger();
   }
 
+  function genererFactureTexte(v, lgns) {
+    const dt = new Date(v.dateHeure);
+    const dateTxt = dt.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const heureTxt = dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const reste = v.montantTotal - v.montantPaye;
+    let txt = `🧾 *FACTURE*\n━━━━━━━━━━━━━━━━\n📅 Date : ${dateTxt} à ${heureTxt}\n👤 Client : ${v.clientNom || 'Comptant'}\n━━━━━━━━━━━━━━━━\n\n📦 *Articles :*\n`;
+    for (const l of lgns) {
+      txt += `  • ${l.nomProduit}\n    ${l.quantite} × ${formatMontant(l.prixUnitaire || l.sousTotal / l.quantite)} = ${formatMontant(l.sousTotal)}\n`;
+    }
+    txt += `\n━━━━━━━━━━━━━━━━\n💰 *TOTAL : ${formatMontant(v.montantTotal)}*\n`;
+    if (v.typePaiement === 'credit') {
+      txt += `✅ Payé : ${formatMontant(v.montantPaye)}\n`;
+      if (reste > 0) txt += `❌ Reste à payer : ${formatMontant(reste)}\n`;
+    } else {
+      txt += `✅ Payé comptant\n`;
+    }
+    txt += `━━━━━━━━━━━━━━━━\nMerci pour votre achat ! 🙏`;
+    return txt;
+  }
+
+  function envoyerWhatsApp(v, lgns) {
+    const texte = genererFactureTexte(v, lgns);
+    window.open(`https://wa.me/?text=${encodeURIComponent(texte)}`, '_blank');
+  }
+
   const liste = clients.filter(c => !rech || c.nom.toLowerCase().includes(rech.toLowerCase()) || (c.telephone || '').includes(rech));
 
   // === VUE FICHE CLIENT ===
   if (vue === 'fiche') {
-    const totalDette = ventesClient.reduce((s, v) => s + Math.max(0, v.montantTotal - v.montantPaye), 0);
-    const ventesNonPayees = ventesClient.filter(v => v.montantPaye < v.montantTotal);
-    const ventesPayees = ventesClient.filter(v => v.montantPaye >= v.montantTotal);
+    const ventesActives = ventesClient.filter(v => v.statut !== 'annule');
+    const ventesAnnulees = ventesClient.filter(v => v.statut === 'annule');
+    const totalDette = ventesActives.reduce((s, v) => s + Math.max(0, v.montantTotal - v.montantPaye), 0);
+    const ventesNonPayees = ventesActives.filter(v => v.montantPaye < v.montantTotal);
+    const ventesPayees = ventesActives.filter(v => v.montantPaye >= v.montantTotal);
 
     return (
       <main>
@@ -222,6 +249,10 @@ export default function Clients({ onRetour }) {
                       fontSize: 13, fontWeight: 700, borderRadius: 10, margin: 0,
                     }}>🔧 Corriger</button>
                   </div>
+                  <button onClick={() => envoyerWhatsApp(v, lgns)} style={{
+                    marginTop: 6, background: '#25d366', color: '#fff', padding: '8px 0',
+                    fontSize: 12, fontWeight: 700, borderRadius: 8, width: '100%', border: 'none',
+                  }}>📱 Facture WhatsApp</button>
 
                   {/* Input paiement inline */}
                   {venteSelectionnee?.id === v.id && (
@@ -275,11 +306,57 @@ export default function Clients({ onRetour }) {
                     Total : <strong>{formatMontant(v.montantTotal)}</strong>
                   </div>
 
-                  {/* Bouton correction */}
-                  <button onClick={() => setCorrectionPopup(v)} style={{
-                    marginTop: 8, background: '#f59e0b', color: '#fff', padding: '8px 0',
-                    fontSize: 12, fontWeight: 700, borderRadius: 8, width: '100%',
-                  }}>🔧 Corriger le paiement</button>
+                  {/* Boutons actions */}
+                  <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                    <button onClick={() => setCorrectionPopup(v)} style={{
+                      flex: 1, background: '#f59e0b', color: '#fff', padding: '8px 0',
+                      fontSize: 12, fontWeight: 700, borderRadius: 8, margin: 0,
+                    }}>🔧 Corriger</button>
+                    <button onClick={() => envoyerWhatsApp(v, lgns)} style={{
+                      flex: 1, background: '#25d366', color: '#fff', padding: '8px 0',
+                      fontSize: 12, fontWeight: 700, borderRadius: 8, margin: 0, border: 'none',
+                    }}>📱 WhatsApp</button>
+                  </div>
+                </div>
+              );
+            })}
+          </>
+        )}
+
+        {/* Ventes annulées */}
+        {ventesAnnulees.length > 0 && (
+          <>
+            <h3 style={{ fontSize: 15, color: '#6b7280', margin: '14px 0 6px' }}>🚫 Ventes annulées ({ventesAnnulees.length})</h3>
+            {ventesAnnulees.map(v => {
+              const lgns = lignesParVente[v.id] || [];
+              return (
+                <div key={v.id} style={{
+                  background: '#f9fafb', borderRadius: 14, padding: 14, margin: '0 0 10px',
+                  boxShadow: '0 1px 4px rgba(0,0,0,.05)', borderLeft: '4px solid #9ca3af',
+                  opacity: 0.7,
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <span style={{ fontSize: 12, color: '#9ca3af' }}>{dateFr(v.dateHeure)}</span>
+                    <span style={{
+                      fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 8,
+                      background: '#f3f4f6', color: '#6b7280', textDecoration: 'line-through',
+                    }}>ANNULÉE</span>
+                  </div>
+
+                  {lgns.map(l => (
+                    <div key={l.id} style={{ fontSize: 13, color: '#9ca3af', padding: '2px 0', textDecoration: 'line-through' }}>
+                      {l.nomProduit} × {l.quantite} = {formatMontant(l.sousTotal)}
+                    </div>
+                  ))}
+
+                  <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: 6, marginTop: 6, fontSize: 13, color: '#9ca3af' }}>
+                    Total : <span style={{ textDecoration: 'line-through' }}>{formatMontant(v.montantTotal)}</span>
+                  </div>
+                  {v.motifAnnulation && (
+                    <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 4, fontStyle: 'italic' }}>
+                      Motif : {v.motifAnnulation}
+                    </div>
+                  )}
                 </div>
               );
             })}
