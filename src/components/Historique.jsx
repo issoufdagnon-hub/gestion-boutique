@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { lireVentes, lireLignesVente, lireApprovisionnements, annulerVente, modifierVente } from '../db/repository.js';
+import { lireVentes, lireLignesVente, lireApprovisionnements, annulerVente, modifierVente, modifierApprovisionnement, supprimerApprovisionnement } from '../db/repository.js';
 
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`;
 const formatDate = (d) => {
@@ -40,6 +40,9 @@ export default function Historique({ onRetour }) {
   const [modeModif, setModeModif] = useState(false);
   const [lignesModif, setLignesModif] = useState([]);
   const [montantPayeModif, setMontantPayeModif] = useState('');
+  const [detailAppro, setDetailAppro] = useState(null);
+  const [modeModifAppro, setModeModifAppro] = useState(false);
+  const [approModif, setApproModif] = useState({ quantite: '', prixAchatUnit: '', fournisseur: '' });
 
   async function charger() {
     const [v, a] = await Promise.all([lireVentes(), lireApprovisionnements()]);
@@ -164,6 +167,166 @@ export default function Historique({ onRetour }) {
     const texte = genererFactureTexte(v, lignes);
     const url = `https://wa.me/?text=${encodeURIComponent(texte)}`;
     window.open(url, '_blank');
+  }
+
+  function voirDetailAppro(appro) {
+    setDetailAppro(appro);
+    setModeModifAppro(false);
+    setApproModif({ quantite: String(appro.quantite), prixAchatUnit: String(appro.prixAchatUnit), fournisseur: appro.fournisseur || '' });
+    setMsg('');
+  }
+
+  function ouvrirModifAppro() {
+    setModeModifAppro(true);
+    setMsg('');
+  }
+
+  async function validerModifAppro(appro) {
+    const qte = parseFloat(approModif.quantite) || 0;
+    const prix = parseFloat(approModif.prixAchatUnit) || 0;
+    if (qte <= 0) return setMsg('❌ La quantité doit être supérieure à 0');
+    if (prix < 0) return setMsg('❌ Le prix ne peut pas être négatif');
+
+    const nvTotal = Math.round(qte * prix);
+    if (!window.confirm(`Modifier cet approvisionnement ?\n\nQuantité : ${qte}\nPrix unitaire : ${formatMontant(prix)}\nCoût total : ${formatMontant(nvTotal)}`)) return;
+
+    try {
+      const maj = await modifierApprovisionnement(appro.id, {
+        quantite: qte,
+        prixAchatUnit: prix,
+        fournisseur: approModif.fournisseur.trim(),
+      });
+      await charger();
+      setDetailAppro(maj);
+      setModeModifAppro(false);
+      setMsg('✅ Approvisionnement modifié');
+    } catch (err) {
+      setMsg('❌ ' + err.message);
+    }
+  }
+
+  async function confirmerSuppressionAppro(appro) {
+    if (!window.confirm(`Supprimer cet approvisionnement de ${appro.quantite} ${appro.nomProduit} ?\n\nLe stock sera réduit de ${appro.quantite}.`)) return;
+    try {
+      await supprimerApprovisionnement(appro.id);
+      await charger();
+      setDetailAppro(null);
+      setMsg('✅ Approvisionnement supprimé');
+    } catch (err) {
+      setMsg('❌ ' + err.message);
+    }
+  }
+
+  // === VUE DETAIL APPRO ===
+  if (detailAppro) {
+    const a = detailAppro;
+    const dt = new Date(a.dateHeure);
+    const dateTxt = dt.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const heureTxt = dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+    return (
+      <main>
+        <div className="entete">
+          <button className="secondaire petit" onClick={() => setDetailAppro(null)}>← Historique</button>
+          <h1>📦 Approvisionnement</h1>
+        </div>
+
+        <div style={{
+          background: '#fff', borderRadius: 16, padding: 16, margin: '0 0 12px',
+          boxShadow: '0 2px 8px rgba(0,0,0,.1)', border: '2px solid #1e40af',
+        }}>
+          <div style={{ textAlign: 'center', marginBottom: 12 }}>
+            <div style={{ fontSize: 20, fontWeight: 700, color: '#1e40af' }}>📦 Fiche Approvisionnement</div>
+            <div style={{ fontSize: 12, color: '#6b7280' }}>📅 {dateTxt} à {heureTxt}</div>
+          </div>
+
+          {!modeModifAppro ? (
+            <>
+              <div style={{ background: '#f0f9ff', borderRadius: 10, padding: 12, marginBottom: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <span style={{ fontWeight: 600, color: '#1e40af' }}>Produit</span>
+                  <span style={{ fontWeight: 700 }}>{a.nomProduit}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <span style={{ fontWeight: 600, color: '#1e40af' }}>Quantité</span>
+                  <span style={{ fontWeight: 700 }}>{a.quantite}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <span style={{ fontWeight: 600, color: '#1e40af' }}>Prix unitaire</span>
+                  <span style={{ fontWeight: 700 }}>{formatMontant(a.prixAchatUnit)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <span style={{ fontWeight: 600, color: '#1e40af' }}>Coût total</span>
+                  <span style={{ fontWeight: 700, fontSize: 18 }}>{formatMontant(a.coutTotal)}</span>
+                </div>
+                {a.fournisseur && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontWeight: 600, color: '#1e40af' }}>Fournisseur</span>
+                    <span style={{ fontWeight: 700 }}>{a.fournisseur}</span>
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <div style={{ background: '#fffbeb', borderRadius: 10, padding: 12, marginBottom: 10, border: '1px solid #f59e0b' }}>
+              <div style={{ fontWeight: 700, color: '#b45309', marginBottom: 10, textAlign: 'center' }}>✏️ Modification</div>
+              <div style={{ marginBottom: 8 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: '#6b7280' }}>Produit : {a.nomProduit}</label>
+              </div>
+              <div style={{ marginBottom: 8 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: '#6b7280' }}>Quantité</label>
+                <input type="number" inputMode="decimal" value={approModif.quantite}
+                  onChange={e => setApproModif(p => ({ ...p, quantite: e.target.value }))}
+                  style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #d1d5db', marginTop: 4 }} />
+              </div>
+              <div style={{ marginBottom: 8 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: '#6b7280' }}>Prix d'achat unitaire (FCFA)</label>
+                <input type="number" inputMode="numeric" value={approModif.prixAchatUnit}
+                  onChange={e => setApproModif(p => ({ ...p, prixAchatUnit: e.target.value }))}
+                  style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #d1d5db', marginTop: 4 }} />
+              </div>
+              <div style={{ marginBottom: 8 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: '#6b7280' }}>Fournisseur (optionnel)</label>
+                <input type="text" value={approModif.fournisseur}
+                  onChange={e => setApproModif(p => ({ ...p, fournisseur: e.target.value }))}
+                  style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #d1d5db', marginTop: 4 }} />
+              </div>
+              <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 16, color: '#1e40af', marginTop: 8 }}>
+                Nouveau total : {formatMontant(Math.round((parseFloat(approModif.quantite) || 0) * (parseFloat(approModif.prixAchatUnit) || 0)))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {msg && <p className="info" style={{ textAlign: 'center', fontWeight: 600 }}>{msg}</p>}
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {!modeModifAppro ? (
+            <>
+              <button onClick={() => ouvrirModifAppro()}
+                style={{ flex: 1, padding: '12px 0', borderRadius: 12, background: '#f59e0b', color: '#fff', fontWeight: 700, border: 'none', fontSize: 15 }}>
+                ✏️ Modifier
+              </button>
+              <button onClick={() => confirmerSuppressionAppro(a)}
+                style={{ flex: 1, padding: '12px 0', borderRadius: 12, background: '#dc2626', color: '#fff', fontWeight: 700, border: 'none', fontSize: 15 }}>
+                🗑️ Supprimer
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => validerModifAppro(a)}
+                style={{ flex: 1, padding: '12px 0', borderRadius: 12, background: '#16a34a', color: '#fff', fontWeight: 700, border: 'none', fontSize: 15 }}>
+                ✅ Valider
+              </button>
+              <button onClick={() => setModeModifAppro(false)}
+                style={{ flex: 1, padding: '12px 0', borderRadius: 12, background: '#6b7280', color: '#fff', fontWeight: 700, border: 'none', fontSize: 15 }}>
+                ❌ Annuler
+              </button>
+            </>
+          )}
+        </div>
+      </main>
+    );
   }
 
   if (detailVente) {
@@ -500,7 +663,7 @@ export default function Historique({ onRetour }) {
               const heureStr = dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
               return (
-                <div className="ligne-transfert" key={a.id}>
+                <div className="ligne-transfert" key={a.id} onClick={() => voirDetailAppro(a)} style={{ cursor: 'pointer' }}>
                   <div className="col-client">
                     <strong>{a.nomProduit}</strong>
                     {a.fournisseur && <span className="info">{a.fournisseur}</span>}

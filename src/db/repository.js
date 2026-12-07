@@ -284,6 +284,67 @@ export async function ajouterApprovisionnement({ produitId, nomProduit, quantite
   return appro;
 }
 
+export async function modifierApprovisionnement(approId, { quantite, prixAchatUnit, fournisseur }) {
+  const db = await openDatabase();
+  const tx = db.transaction(['approvisionnements', 'produits', 'journal_audit'], 'readwrite');
+
+  const appro = await tx.objectStore('approvisionnements').get(approId);
+  if (!appro) throw new Error('Approvisionnement introuvable.');
+
+  const produit = await tx.objectStore('produits').get(appro.produitId);
+  if (produit) {
+    // Ajuster le stock : retirer l'ancienne quantité, ajouter la nouvelle
+    produit.stock = Math.max(0, (produit.stock || 0) - appro.quantite + quantite);
+    produit.stock = Math.round(produit.stock * 100) / 100;
+    if (prixAchatUnit > 0) produit.prixAchat = prixAchatUnit;
+    await tx.objectStore('produits').put(produit);
+  }
+
+  const avant = { quantite: appro.quantite, prixAchatUnit: appro.prixAchatUnit, coutTotal: appro.coutTotal };
+  appro.quantite = quantite;
+  appro.prixAchatUnit = prixAchatUnit;
+  appro.coutTotal = quantite * prixAchatUnit;
+  appro.fournisseur = fournisseur || appro.fournisseur;
+  await tx.objectStore('approvisionnements').put(appro);
+
+  await tx.objectStore('journal_audit').add({
+    id: crypto.randomUUID(), dateHeure: new Date().toISOString(), action: 'MODIFICATION_APPRO',
+    entite: 'approvisionnement', entiteId: approId,
+    avant, apres: { quantite, prixAchatUnit, coutTotal: appro.coutTotal },
+    motif: 'Modification approvisionnement', operationId: null,
+  });
+
+  await tx.done;
+  return appro;
+}
+
+export async function supprimerApprovisionnement(approId) {
+  const db = await openDatabase();
+  const tx = db.transaction(['approvisionnements', 'produits', 'journal_audit'], 'readwrite');
+
+  const appro = await tx.objectStore('approvisionnements').get(approId);
+  if (!appro) throw new Error('Approvisionnement introuvable.');
+
+  // Retirer la quantité du stock
+  const produit = await tx.objectStore('produits').get(appro.produitId);
+  if (produit) {
+    produit.stock = Math.max(0, (produit.stock || 0) - appro.quantite);
+    produit.stock = Math.round(produit.stock * 100) / 100;
+    await tx.objectStore('produits').put(produit);
+  }
+
+  await tx.objectStore('approvisionnements').delete(approId);
+
+  await tx.objectStore('journal_audit').add({
+    id: crypto.randomUUID(), dateHeure: new Date().toISOString(), action: 'SUPPRESSION_APPRO',
+    entite: 'approvisionnement', entiteId: approId,
+    avant: { quantite: appro.quantite, produitId: appro.produitId }, apres: null,
+    motif: 'Suppression approvisionnement', operationId: null,
+  });
+
+  await tx.done;
+}
+
 export async function lireApprovisionnements() {
   const db = await openDatabase();
   return db.getAll('approvisionnements');

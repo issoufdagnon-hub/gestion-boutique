@@ -15,6 +15,7 @@ export default function NouvelleVente({ onRetour }) {
   const [clientId, setClientId] = useState('');
   const [clientNom, setClientNom] = useState('');
   const [nouveauClient, setNouveauClient] = useState('');
+  const [nouveauTelephone, setNouveauTelephone] = useState('');
   const [montantPaye, setMontantPaye] = useState('');
   const [message, setMessage] = useState('');
   const [enCours, setEnCours] = useState(false);
@@ -99,7 +100,7 @@ export default function NouvelleVente({ onRetour }) {
     // Gérer le client (nouveau client ou existant)
     if (clientId === '_nouveau') {
       if (!nouveauClient.trim()) { setEnCours(false); return setMessage('Entrez le nom du client.'); }
-      const c = await ajouterClient({ nom: nouveauClient.trim(), telephone: '' });
+      const c = await ajouterClient({ nom: nouveauClient.trim(), telephone: nouveauTelephone.trim() });
       cId = c.id;
       cNom = c.nom;
     } else if (clientId) {
@@ -168,7 +169,10 @@ export default function NouvelleVente({ onRetour }) {
               </select>
             </label>
             {clientId === '_nouveau' && (
-              <label>Nom du nouveau client<input value={nouveauClient} onChange={e => setNouveauClient(e.target.value)} placeholder="Nom" /></label>
+              <>
+                <label>Nom du nouveau client<input value={nouveauClient} onChange={e => setNouveauClient(e.target.value)} placeholder="Nom du client" /></label>
+                <label>Téléphone (optionnel)<input type="tel" inputMode="tel" value={nouveauTelephone} onChange={e => setNouveauTelephone(e.target.value)} placeholder="Ex: 70 00 00 00" /></label>
+              </>
             )}
           </div>
 
