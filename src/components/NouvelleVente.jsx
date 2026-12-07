@@ -19,6 +19,8 @@ export default function NouvelleVente({ onRetour }) {
   const [montantPaye, setMontantPaye] = useState('');
   const [message, setMessage] = useState('');
   const [enCours, setEnCours] = useState(false);
+  const [rechClient, setRechClient] = useState('');
+  const [clientOuvert, setClientOuvert] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -159,20 +161,72 @@ export default function NouvelleVente({ onRetour }) {
         </div>
 
         <form onSubmit={valider}>
-          {/* Sélection du client (optionnel en comptant, obligatoire en crédit) */}
+          {/* Sélection du client avec recherche */}
           <div className="bloc-edition" style={{ marginBottom: 12 }}>
-            <label>👤 Client
-              <select value={clientId} onChange={e => setClientId(e.target.value)}>
-                <option value="">-- Sans client (comptant) --</option>
-                {clients.map(c => <option key={c.id} value={c.id}>{c.nom}</option>)}
-                <option value="_nouveau">+ Nouveau client</option>
-              </select>
-            </label>
-            {clientId === '_nouveau' && (
-              <>
+            <label>👤 Client</label>
+
+            {/* Affichage du client sélectionné ou champ de recherche */}
+            {clientId && clientId !== '_nouveau' ? (
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px',
+                background: '#e0f2fe', borderRadius: 10, marginTop: 4,
+              }}>
+                <span style={{ flex: 1, fontWeight: 600 }}>👤 {clients.find(c => c.id === clientId)?.nom || 'Client'}</span>
+                <button type="button" onClick={() => { setClientId(''); setClientNom(''); setRechClient(''); setClientOuvert(true); }}
+                  style={{ background: '#ef4444', color: '#fff', border: 'none', borderRadius: 8, padding: '4px 10px', fontWeight: 600, fontSize: 13 }}>✕</button>
+              </div>
+            ) : clientId === '_nouveau' ? (
+              <div style={{ marginTop: 4 }}>
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px',
+                  background: '#fef3c7', borderRadius: 10, marginBottom: 8,
+                }}>
+                  <span style={{ flex: 1, fontWeight: 600 }}>➕ Nouveau client</span>
+                  <button type="button" onClick={() => { setClientId(''); setNouveauClient(''); setNouveauTelephone(''); setRechClient(''); setClientOuvert(true); }}
+                    style={{ background: '#ef4444', color: '#fff', border: 'none', borderRadius: 8, padding: '4px 10px', fontWeight: 600, fontSize: 13 }}>✕</button>
+                </div>
                 <label>Nom du nouveau client<input value={nouveauClient} onChange={e => setNouveauClient(e.target.value)} placeholder="Nom du client" /></label>
                 <label>Téléphone (optionnel)<input type="tel" inputMode="tel" value={nouveauTelephone} onChange={e => setNouveauTelephone(e.target.value)} placeholder="Ex: 70 00 00 00" /></label>
-              </>
+              </div>
+            ) : (
+              <div style={{ marginTop: 4 }}>
+                <input
+                  type="text" placeholder="🔍 Rechercher un client…" value={rechClient}
+                  onChange={e => { setRechClient(e.target.value); setClientOuvert(true); }}
+                  onFocus={() => setClientOuvert(true)}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid #d1d5db', fontSize: 15 }}
+                />
+                {clientOuvert && (
+                  <div style={{
+                    background: '#fff', border: '1px solid #e5e7eb', borderRadius: 10, marginTop: 4,
+                    maxHeight: 220, overflowY: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,.12)',
+                  }}>
+                    {/* Option comptant */}
+                    <div onClick={() => { setClientId(''); setClientOuvert(false); setRechClient(''); }}
+                      style={{ padding: '10px 12px', borderBottom: '1px solid #f3f4f6', cursor: 'pointer', color: '#6b7280' }}>
+                      -- Sans client (comptant) --
+                    </div>
+                    {/* Liste filtrée */}
+                    {clients
+                      .filter(c => !rechClient || c.nom.toLowerCase().includes(rechClient.toLowerCase()))
+                      .map(c => (
+                        <div key={c.id} onClick={() => { setClientId(c.id); setClientNom(c.nom); setClientOuvert(false); setRechClient(''); }}
+                          style={{ padding: '10px 12px', borderBottom: '1px solid #f3f4f6', cursor: 'pointer', fontWeight: 500 }}>
+                          {c.nom} {c.telephone ? <span style={{ color: '#9ca3af', fontSize: 13 }}>({c.telephone})</span> : ''}
+                        </div>
+                      ))
+                    }
+                    {clients.filter(c => !rechClient || c.nom.toLowerCase().includes(rechClient.toLowerCase())).length === 0 && (
+                      <div style={{ padding: '10px 12px', color: '#9ca3af', textAlign: 'center' }}>Aucun client trouvé</div>
+                    )}
+                    {/* Option nouveau client */}
+                    <div onClick={() => { setClientId('_nouveau'); setClientOuvert(false); setRechClient(''); }}
+                      style={{ padding: '10px 12px', cursor: 'pointer', color: '#1e40af', fontWeight: 600, borderTop: '2px dashed #e5e7eb' }}>
+                      ➕ Nouveau client
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
