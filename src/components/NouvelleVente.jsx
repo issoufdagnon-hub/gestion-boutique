@@ -206,6 +206,11 @@ export default function NouvelleVente({ onRetour }) {
                       style={{ padding: '10px 12px', borderBottom: '1px solid #f3f4f6', cursor: 'pointer', color: '#6b7280' }}>
                       -- Sans client (comptant) --
                     </div>
+                    {/* Option nouveau client EN HAUT */}
+                    <div onClick={() => { setClientId('_nouveau'); setClientOuvert(false); setRechClient(''); }}
+                      style={{ padding: '10px 12px', cursor: 'pointer', color: '#1e40af', fontWeight: 600, borderBottom: '2px dashed #e5e7eb', background: '#f0f9ff' }}>
+                      ➕ Nouveau client
+                    </div>
                     {/* Liste filtrée */}
                     {clients
                       .filter(c => !rechClient || c.nom.toLowerCase().includes(rechClient.toLowerCase()))
@@ -219,11 +224,6 @@ export default function NouvelleVente({ onRetour }) {
                     {clients.filter(c => !rechClient || c.nom.toLowerCase().includes(rechClient.toLowerCase())).length === 0 && (
                       <div style={{ padding: '10px 12px', color: '#9ca3af', textAlign: 'center' }}>Aucun client trouvé</div>
                     )}
-                    {/* Option nouveau client */}
-                    <div onClick={() => { setClientId('_nouveau'); setClientOuvert(false); setRechClient(''); }}
-                      style={{ padding: '10px 12px', cursor: 'pointer', color: '#1e40af', fontWeight: 600, borderTop: '2px dashed #e5e7eb' }}>
-                      ➕ Nouveau client
-                    </div>
                   </div>
                 )}
               </div>
