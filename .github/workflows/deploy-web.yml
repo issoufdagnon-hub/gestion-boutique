@@ -30,6 +30,11 @@ jobs:
       - name: Construire le site
         run: npm run build
 
+      - name: Injecter le secret d'activation
+        env:
+          ACTIVATION_SECRET: ${{ secrets.ACTIVATION_SECRET }}
+        run: node scripts/inject-secret.js
+
       - name: Configurer Pages
         uses: actions/configure-pages@v4
 
