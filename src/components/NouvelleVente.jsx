@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { estStockBas } from '../stock.js';
 import { lireProduits, lireClients, ajouterClient, enregistrerVente } from '../db/repository.js';
 
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`;
@@ -302,7 +303,7 @@ export default function NouvelleVente({ onRetour }) {
                 )}
               </div>
             </div>
-            <span className={`info ${p.stock < 5 ? 'stock-bas' : ''}`}>Stock : {p.stock}{u ? ` ${u}(s)` : ''}</span>
+            <span className={`info ${estStockBas(p) ? 'stock-bas' : ''}`}>Stock : {p.stock}{u ? ` ${u}(s)` : ''}</span>
           </div>
         );
       })}

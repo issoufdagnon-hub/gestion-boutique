@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { lireProduits, ajouterProduit, modifierProduit, ajouterApprovisionnement } from '../db/repository.js';
 import { journaliser } from '../db/sauvegarde.js';
+import { estStockBas, aUnSeuil, SEUIL_PAR_DEFAUT } from '../stock.js';
 
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`;
 
@@ -28,6 +29,7 @@ export default function Produits({ onRetour }) {
   const [prixDetail, setPrixDetail] = useState('');
   const [uniteDetail, setUniteDetail] = useState('');
   const [qteParGros, setQteParGros] = useState('');
+  const [seuilAlerte, setSeuilAlerte] = useState(String(SEUIL_PAR_DEFAUT));
   const [message, setMessage] = useState('');
 
   async function charger() {
@@ -48,6 +50,7 @@ export default function Produits({ onRetour }) {
     setPrixDetail(String(p.prixDetail || ''));
     setUniteDetail(p.uniteDetail || '');
     setQteParGros(String(p.qteParGros || ''));
+    setSeuilAlerte(aUnSeuil(p) ? String(p.seuilAlerte) : String(SEUIL_PAR_DEFAUT));
     setVue('form');
   }
 
@@ -55,6 +58,7 @@ export default function Produits({ onRetour }) {
     setEdition(null);
     setNom(''); setCategorie(''); setUnite('Unité'); setPrixAchat(''); setPrixVente(''); setStock('');
     setPrixDetail(''); setUniteDetail(''); setQteParGros('');
+    setSeuilAlerte(String(SEUIL_PAR_DEFAUT));
     setMessage('');
     setVue('form');
   }
@@ -69,11 +73,14 @@ export default function Produits({ onRetour }) {
     const pd = parseInt(prixDetail) || 0;
     const qpg = parseInt(qteParGros) || 0;
     const ud = uniteDetail.trim();
+    const seuilTexte = seuilAlerte.replace(',', '.').trim();
+    const seuil = seuilTexte === '' ? SEUIL_PAR_DEFAUT : Number(seuilTexte);
+    if (!Number.isFinite(seuil) || seuil < 0) return setMessage("L'alerte de stock faible doit être un nombre (0 ou plus).");
 
     try {
       const donnees = {
         nom: nom.trim(), categorie: categorie.trim(), unite, prixAchat: pa, prixVente: pv, stock: parseInt(stock) || 0,
-        prixDetail: pd, uniteDetail: ud || '', qteParGros: qpg,
+        prixDetail: pd, uniteDetail: ud || '', qteParGros: qpg, seuilAlerte: seuil,
       };
       if (edition) {
         await modifierProduit(edition.id, donnees);
@@ -192,6 +199,10 @@ export default function Produits({ onRetour }) {
           )}
 
           <label>Stock initial ({unite.toLowerCase()}s)<input type="number" inputMode="numeric" value={stock} onChange={e => setStock(e.target.value)} placeholder="0" /></label>
+          <label>⚠️ Alerte stock faible : prévenir quand il reste ({unite.toLowerCase()}s)
+            <input type="text" inputMode="decimal" value={seuilAlerte} onChange={e => setSeuilAlerte(e.target.value)} placeholder={`Ex : ${SEUIL_PAR_DEFAUT}`} />
+          </label>
+          <p className="info" style={{ marginTop: -6, fontSize: 12 }}>L'alerte s'affiche quand le stock arrive à ce nombre ou moins. Mettez 0 pour être prévenu seulement quand il n'en reste plus.</p>
           {message && <p className="erreur">{message}</p>}
           <button type="submit">{edition ? 'Enregistrer' : 'Ajouter'}</button>
           {edition && <button type="button" className="danger" onClick={supprimer} style={{ marginTop: 8 }}>Désactiver ce produit</button>}
@@ -213,7 +224,7 @@ export default function Produits({ onRetour }) {
       {liste.map(p => {
         const u = (p.unite && p.unite !== 'Unité') ? p.unite.toLowerCase() : '';
         const benefice = p.prixAchat > 0 ? p.prixVente - p.prixAchat : 0;
-        const stockBas = p.stock < 5;
+        const stockBas = estStockBas(p);
         return (
           <div key={p.id} style={{
             background: '#fff', borderRadius: 16, padding: 16, margin: '10px 0',

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { estStockBas } from '../stock.js';
 import { lireVentes, lireProduits, lireClients, lireLignesVente, lireApprovisionnements } from '../db/repository.js';
 
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`;
@@ -43,8 +44,8 @@ export default function Accueil({ rappel, message, onNaviguer, onSauvegarder, on
       const ventesCredit = ventes.filter(v => v.statut === 'actif' && v.montantPaye < v.montantTotal);
       const totalDettes = ventesCredit.reduce((s, v) => s + (v.montantTotal - v.montantPaye), 0);
 
-      // Stock faible (< 5)
-      const stockBas = produits.filter(p => p.actif && p.stock < 5);
+      // Stock faible : seuil choisi pour chaque produit (5 par défaut)
+      const stockBas = produits.filter(p => p.actif !== false && estStockBas(p));
 
       setToutesVentes(ventes);
       setTousClients(clients);
@@ -111,7 +112,7 @@ export default function Accueil({ rappel, message, onNaviguer, onSauvegarder, on
       montant: formatMontant(p.prixVente || 0),
       date: `Stock: ${p.stock}`,
       detail: p.prixAchat ? `Achat: ${formatMontant(p.prixAchat)}` : '',
-      couleur: p.stock < 5 ? '#dc2626' : '#16a34a',
+      couleur: estStockBas(p) ? '#dc2626' : '#16a34a',
     }));
     setVueDetail({ titre: `📦 Produits (${lignes.length})`, lignes });
   }
