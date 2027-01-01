@@ -6,6 +6,7 @@ import Clients from './components/Clients.jsx';
 import NouvelleVente from './components/NouvelleVente.jsx';
 import Approvisionnement from './components/Approvisionnement.jsx';
 import Historique from './components/Historique.jsx';
+import Inventaire from './components/Inventaire.jsx';
 import { Parametres } from './components/Parametres.jsx';
 import Activation from './components/Activation.jsx';
 import { demanderStockagePersistant } from './db/repository.js';
@@ -120,6 +121,7 @@ function App() {
   if (ecran === 'vente') return <NouvelleVente onRetour={(msg) => ouvrirAccueil(msg || '')} />;
   if (ecran === 'appro') return <Approvisionnement onRetour={() => ouvrirAccueil()} />;
   if (ecran === 'historique') return <Historique onRetour={() => ouvrirAccueil()} />;
+  if (ecran === 'inventaire') return <Inventaire onRetour={() => ouvrirAccueil()} />;
 
   return (
     <Accueil

@@ -7,7 +7,7 @@ import { Share } from '@capacitor/share';
 export const APPLICATION = 'GESTION_BOUTIQUE';
 export const FORMAT = 1;
 const FORMATS_LISIBLES = [1];
-const MAGASINS = ['produits', 'ventes', 'lignesVente', 'approvisionnements', 'clients', 'paiements', 'operations', 'journal_audit'];
+const MAGASINS = ['produits', 'ventes', 'lignesVente', 'approvisionnements', 'clients', 'paiements', 'operations', 'journal_audit', 'inventaires'];
 const JOURS_RAPPEL = 7;
 const OPS_RAPPEL = 50;
 const enc = new TextEncoder();
@@ -127,6 +127,7 @@ export async function restaurer(v) {
   }
   const params = tx.objectStore('parametres');
   taches.push(params.delete('pin'));
+  taches.push(params.delete('inventaireEnCours'));
   taches.push(params.put({ cle: 'tentatives', echecs: 0, dernier: 0 }));
   taches.push(params.put({ cle: 'derniereSauvegarde', date: v.date, nombre: v.nombreVentes }));
   taches.push(tx.objectStore('journal_audit').add({

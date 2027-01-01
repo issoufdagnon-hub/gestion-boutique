@@ -234,6 +234,7 @@ export default function Accueil({ rappel, message, onNaviguer, onSauvegarder, on
         <button onClick={() => onNaviguer('produits')}>📦 Produits</button>
         <button onClick={() => onNaviguer('clients')}>👥 Clients</button>
         <button onClick={() => onNaviguer('appro')}>🚚 Approvisionner</button>
+        <button onClick={() => onNaviguer('inventaire')}>🧮 Inventaire</button>
         <button onClick={() => onNaviguer('historique')}>📋 Historique</button>
         <button onClick={() => onNaviguer('parametres')}>⚙️ Paramètres</button>
       </div>

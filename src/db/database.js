@@ -2,11 +2,31 @@
 import { openDB } from 'idb';
 
 export const NOM_BASE = 'gestionboutique';
-export const VERSION_BASE = 1;
+export const VERSION_BASE = 2;
 
 export function openDatabase() {
-  return openDB(NOM_BASE, VERSION_BASE, {
-    upgrade(db) {
+  const promesse = openDB(NOM_BASE, VERSION_BASE, {
+    // Une version plus récente de l'appli veut ouvrir la base : on libère la place.
+    blocking() { promesse.then((db) => db.close()).catch(() => {}); },
+    // Une ancienne version est encore ouverte ailleurs (autre onglet) : on prévient.
+    blocked() {
+      const r = typeof document !== 'undefined' && document.getElementById('root');
+      if (r) r.innerHTML = '<p style="padding:16px;font-family:system-ui">Une ancienne version de Gestion Boutique est encore ouverte dans un autre onglet. Fermez-la, puis rechargez cette page.</p>';
+    },
+    upgrade(db, ancienneVersion) {
+      // Version 1 : création de la base (nouvelle installation seulement).
+      if (ancienneVersion < 1) creerVersion1(db);
+      // Version 2 : inventaires. Les données existantes ne sont pas touchées.
+      if (ancienneVersion < 2) {
+        const inventaires = db.createObjectStore('inventaires', { keyPath: 'id' });
+        inventaires.createIndex('dateHeure', 'dateHeure');
+      }
+    },
+  });
+  return promesse;
+}
+
+function creerVersion1(db) {
       // Produits : catalogue de la boutique.
       const produits = db.createObjectStore('produits', { keyPath: 'id' });
       produits.createIndex('nom', 'nom');
@@ -46,6 +66,4 @@ export function openDatabase() {
 
       // Paramètres : PIN, activation, sauvegarde.
       db.createObjectStore('parametres', { keyPath: 'cle' });
-    },
-  });
 }

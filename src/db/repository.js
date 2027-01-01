@@ -439,3 +439,138 @@ export async function compterEnregistrements() {
   ]);
   return { produits, ventes, clients };
 }
+
+// === INVENTAIRE ===
+// Le comptage en cours est gardé dans 'parametres' (clé inventaireEnCours),
+// pour pouvoir compter en plusieurs fois sans rien perdre.
+// Pour chaque produit compté on garde le stock de l'appli AU MOMENT du comptage :
+// si des ventes ont lieu entre le comptage et la validation, elles restent prises en compte.
+
+const CLE_INVENTAIRE = 'inventaireEnCours';
+const arrondi2 = (n) => Math.round(n * 100) / 100;
+
+export async function lireInventaireEnCours() {
+  const db = await openDatabase();
+  return (await db.get('parametres', CLE_INVENTAIRE)) || null;
+}
+
+export async function commencerInventaire() {
+  const db = await openDatabase();
+  const existant = await db.get('parametres', CLE_INVENTAIRE);
+  if (existant) return existant;
+  const brouillon = { cle: CLE_INVENTAIRE, debut: new Date().toISOString(), comptes: {} };
+  await db.put('parametres', brouillon);
+  return brouillon;
+}
+
+// quantite = null pour effacer le comptage d'un produit.
+export async function noterComptage(produitId, quantite) {
+  const db = await openDatabase();
+  const tx = db.transaction(['parametres', 'produits'], 'readwrite');
+  const params = tx.objectStore('parametres');
+  const brouillon = (await params.get(CLE_INVENTAIRE)) || { cle: CLE_INVENTAIRE, debut: new Date().toISOString(), comptes: {} };
+  if (quantite === null || quantite === undefined || Number.isNaN(quantite)) {
+    delete brouillon.comptes[produitId];
+  } else {
+    const produit = await tx.objectStore('produits').get(produitId);
+    const deja = brouillon.comptes[produitId];
+    brouillon.comptes[produitId] = {
+      compte: arrondi2(quantite),
+      // On garde le stock du premier comptage si on corrige juste le chiffre.
+      stockAuComptage: deja ? deja.stockAuComptage : arrondi2(produit?.stock || 0),
+      date: new Date().toISOString(),
+    };
+  }
+  await params.put(brouillon);
+  await tx.done;
+  return brouillon;
+}
+
+export async function abandonnerInventaire() {
+  const db = await openDatabase();
+  await db.delete('parametres', CLE_INVENTAIRE);
+}
+
+// Calcule les écarts d'un comptage (sans rien modifier).
+export function calculerEcarts(brouillon, produits) {
+  const lignes = [];
+  for (const [produitId, c] of Object.entries(brouillon?.comptes || {})) {
+    const p = produits.find((x) => x.id === produitId);
+    if (!p) continue;
+    const prixAchat = p.prixAchat || 0;
+    const prix = prixAchat > 0 ? prixAchat : (p.prixVente || 0);
+    const ecart = arrondi2(c.compte - c.stockAuComptage);
+    lignes.push({
+      produitId, nom: p.nom, unite: p.unite || 'Unité',
+      stockAuComptage: c.stockAuComptage, compte: c.compte, ecart,
+      prix, prixDeVente: !(prixAchat > 0), valeur: Math.round(ecart * prix),
+    });
+  }
+  lignes.sort((a, b) => a.valeur - b.valeur || a.nom.localeCompare(b.nom));
+  const valeurManquant = lignes.filter((l) => l.valeur < 0).reduce((s, l) => s + l.valeur, 0);
+  const valeurSurplus = lignes.filter((l) => l.valeur > 0).reduce((s, l) => s + l.valeur, 0);
+  return {
+    lignes,
+    nbComptes: lignes.length,
+    nbEcarts: lignes.filter((l) => l.ecart !== 0).length,
+    valeurManquant, valeurSurplus, valeurNette: valeurManquant + valeurSurplus,
+  };
+}
+
+// Valide l'inventaire : le stock de chaque produit compté devient la quantité comptée
+// (plus les ventes/approvisionnements faits depuis le comptage), et l'inventaire est gardé.
+export async function validerInventaire(note = '') {
+  const db = await openDatabase();
+  const verif = await db.get('parametres', CLE_INVENTAIRE);
+  if (!verif || Object.keys(verif.comptes || {}).length === 0) throw new Error('Aucun produit compté.');
+
+  const tx = db.transaction(['parametres', 'produits', 'inventaires', 'journal_audit'], 'readwrite');
+  const params = tx.objectStore('parametres');
+  const brouillon = await params.get(CLE_INVENTAIRE);
+
+  const produits = [];
+  for (const id of Object.keys(brouillon.comptes)) {
+    const p = await tx.objectStore('produits').get(id);
+    if (p) produits.push(p);
+  }
+  const resultat = calculerEcarts(brouillon, produits);
+
+  for (const l of resultat.lignes) {
+    const p = produits.find((x) => x.id === l.produitId);
+    const stockActuel = p.stock || 0;
+    const mouvementsDepuis = arrondi2(stockActuel - l.stockAuComptage);
+    const nouveauStock = Math.max(0, arrondi2(l.compte + mouvementsDepuis));
+    l.stockAvantValidation = stockActuel;
+    l.stockApres = nouveauStock;
+    if (nouveauStock !== stockActuel) {
+      p.stock = nouveauStock;
+      await tx.objectStore('produits').put(p);
+    }
+  }
+
+  const maintenant = new Date().toISOString();
+  const inventaire = {
+    id: crypto.randomUUID(),
+    dateHeure: maintenant,
+    debut: brouillon.debut,
+    note: (note || '').trim(),
+    ...resultat,
+  };
+  await tx.objectStore('inventaires').add(inventaire);
+  await tx.objectStore('journal_audit').add({
+    id: crypto.randomUUID(), dateHeure: maintenant, action: 'INVENTAIRE',
+    entite: 'inventaire', entiteId: inventaire.id,
+    avant: null,
+    apres: { nbComptes: resultat.nbComptes, nbEcarts: resultat.nbEcarts, valeurNette: resultat.valeurNette },
+    motif: inventaire.note || null, operationId: null,
+  });
+  await params.delete(CLE_INVENTAIRE);
+  await tx.done;
+  return inventaire;
+}
+
+export async function lireInventaires() {
+  const db = await openDatabase();
+  const liste = await db.getAll('inventaires');
+  return liste.sort((a, b) => b.dateHeure.localeCompare(a.dateHeure));
+}

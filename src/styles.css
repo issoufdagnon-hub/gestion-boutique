@@ -71,3 +71,13 @@ button.actif { background: #1e40af; }
 .point-vert { background: #16a34a; }
 .point-rouge { background: #dc2626; }
 .point-gris { background: #9ca3af; }
+
+/* Inventaire */
+.ligne-inventaire { background: #fff; border-radius: 12px; padding: 10px 12px; margin: 6px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-left: 4px solid #93c5fd; }
+.saisie-inventaire { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.saisie-inventaire input { margin: 0; flex: 1; min-width: 0; }
+.saisie-inventaire button { white-space: nowrap; }
+.barre-progression { height: 8px; background: #dbeafe; border-radius: 4px; margin: 6px 0; overflow: hidden; }
+.barre-progression div { height: 100%; background: #1e40af; }
+.bas-fixe { position: sticky; bottom: 0; background: #eff6ff; padding: 4px 0 10px; }
+button.carte-bouton { cursor: pointer; font-size: 16px; margin: 8px 0; }
