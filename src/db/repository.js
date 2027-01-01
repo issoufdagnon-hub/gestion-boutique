@@ -251,7 +251,9 @@ export async function lireLignesVente(venteId) {
 
 // === APPROVISIONNEMENTS ===
 
-export async function ajouterApprovisionnement({ produitId, nomProduit, quantite, prixAchatUnit, fournisseur }) {
+export async function ajouterApprovisionnement({ produitId, nomProduit, quantite, prixAchatUnit, prixAchat, fournisseur }) {
+  // Accepte aussi l'ancien nom « prixAchat » pour ne jamais perdre le prix tapé.
+  prixAchatUnit = Number(prixAchatUnit ?? prixAchat) || 0;
   const db = await openDatabase();
   const tx = db.transaction(['approvisionnements', 'produits', 'journal_audit'], 'readwrite');
   const id = crypto.randomUUID();

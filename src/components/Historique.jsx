@@ -172,7 +172,7 @@ export default function Historique({ onRetour }) {
   function voirDetailAppro(appro) {
     setDetailAppro(appro);
     setModeModifAppro(false);
-    setApproModif({ quantite: String(appro.quantite), prixAchatUnit: String(appro.prixAchatUnit), fournisseur: appro.fournisseur || '' });
+    setApproModif({ quantite: String(appro.quantite), prixAchatUnit: String(appro.prixAchatUnit || ''), fournisseur: appro.fournisseur || '' });
     setMsg('');
   }
 
@@ -253,11 +253,11 @@ export default function Historique({ onRetour }) {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                   <span style={{ fontWeight: 600, color: '#1e40af' }}>Prix unitaire</span>
-                  <span style={{ fontWeight: 700 }}>{formatMontant(a.prixAchatUnit)}</span>
+                  <span style={{ fontWeight: 700 }}>{formatMontant(a.prixAchatUnit || 0)}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                   <span style={{ fontWeight: 600, color: '#1e40af' }}>Coût total</span>
-                  <span style={{ fontWeight: 700, fontSize: 18 }}>{formatMontant(a.coutTotal)}</span>
+                  <span style={{ fontWeight: 700, fontSize: 18 }}>{formatMontant(a.coutTotal || 0)}</span>
                 </div>
                 {a.fournisseur && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>

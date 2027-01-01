@@ -37,7 +37,7 @@ export default function Approvisionnement({ onRetour }) {
         produitId,
         nomProduit: produitChoisi?.nom || '',
         quantite: qty,
-        prixAchat: parseInt(prixAchat) || 0,
+        prixAchatUnit: parseInt(prixAchat) || 0,
         fournisseur: fournisseur.trim(),
       });
       setHistorique([{
