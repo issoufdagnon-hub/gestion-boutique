@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import {
   lireProduits, lireInventaireEnCours, commencerInventaire, noterComptage,
-  abandonnerInventaire, calculerEcarts, validerInventaire, lireInventaires,
+  abandonnerInventaire, calculerEcarts, validerInventaire, lireInventaires, calculerValeurStock,
 } from '../db/repository.js';
 
 const formatMontant = (n) => `${new Intl.NumberFormat('fr-FR').format(Math.round(n))} FCFA`;
@@ -44,6 +44,38 @@ function Resume({ r }) {
         </div>
       </div>
     </>
+  );
+}
+
+function ValeurStock({ v, titre, onDetail }) {
+  if (!v || v.nbProduits === 0) return null;
+  return (
+    <div className="carte">
+      <strong>{titre}</strong>
+      <div className="grille" style={{ marginTop: 8 }}>
+        <div>
+          <span className="info" style={{ fontSize: 12 }}>Au prix d’achat</span>
+          <div style={{ fontWeight: 700 }}>{formatMontant(v.valeurAchat)}</div>
+        </div>
+        <div>
+          <span className="info" style={{ fontSize: 12 }}>Au prix de vente</span>
+          <div style={{ fontWeight: 700 }}>{formatMontant(v.valeurVente)}</div>
+        </div>
+      </div>
+      <div style={{ marginTop: 8, textAlign: 'center' }}>
+        <span className="info">Marge attendue si tout est vendu</span>
+        <div className={`gros ${v.margeAttendue < 0 ? 'neg' : 'pos'}`} style={{ fontSize: 22 }}>
+          {formatMontant(v.margeAttendue)}{v.tauxMarge !== null && <span style={{ fontSize: 14 }}> ({v.tauxMarge} %)</span>}
+        </div>
+      </div>
+      {v.sansPrixAchat.length > 0 && (
+        <div className="carte rappel" style={{ margin: '8px 0 0', fontSize: 13 }}>
+          ⚠️ {v.sansPrixAchat.length} produit(s) sans prix d’achat, pas comptés dans la marge : {v.sansPrixAchat.slice(0, 5).join(', ')}{v.sansPrixAchat.length > 5 ? '…' : ''}.
+          Ajoutez leur prix d’achat dans Produits.
+        </div>
+      )}
+      {onDetail && <button className="secondaire" onClick={onDetail}>Voir par produit</button>}
+    </div>
   );
 }
 
@@ -139,6 +171,37 @@ export default function Inventaire({ onRetour }) {
   const comptes = brouillon?.comptes || {};
   const nbComptes = produits.filter((p) => comptes[p.id]).length;
 
+  // === ÉCRAN VALEUR DU STOCK PAR PRODUIT ===
+  if (vue === 'valeur') {
+    const v = calculerValeurStock(produits);
+    return (
+      <main>
+        <div className="entete">
+          <button className="secondaire petit" onClick={() => setVue('accueil')}>← Retour</button>
+          <h1>Valeur du stock</h1>
+        </div>
+        <ValeurStock v={v} titre={`${v.nbProduits} produit(s) en stock`} />
+        <p className="info" style={{ fontSize: 12 }}>Calculé avec le stock de l’appli et le prix de vente en gros. Faites un inventaire pour que le stock soit juste.</p>
+        {v.lignes.map((l) => (
+          <div key={l.produitId} className="ligne-inventaire" style={{ borderLeftColor: l.marge === null ? '#f59e0b' : l.marge < 0 ? '#b91c1c' : '#047857' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <strong>{l.nom}</strong>
+              <strong style={{ color: l.marge === null ? '#92400e' : couleurEcart(l.marge) }}>
+                {l.marge === null ? 'Prix d’achat manquant' : formatMontant(l.marge)}
+              </strong>
+            </div>
+            <div className="info" style={{ fontSize: 13 }}>
+              Stock : {formatNombre(l.stock)}{uniteCourte(l.unite)}
+              {l.valeurAchat !== null && <> · Achat : {formatMontant(l.valeurAchat)}</>}
+              {' '}· Vente : {formatMontant(l.valeurVente)}
+              {l.tauxMarge !== null && <> · {l.tauxMarge} %</>}
+            </div>
+          </div>
+        ))}
+      </main>
+    );
+  }
+
   // === ÉCRAN DÉTAIL D'UN INVENTAIRE PASSÉ ===
   if (vue === 'detail' && detail) {
     const avecEcart = detail.lignes.filter((l) => l.ecart !== 0);
@@ -159,6 +222,7 @@ export default function Inventaire({ onRetour }) {
         {detail.lignes.some((l) => l.ecart !== 0 && l.prixDeVente) && (
           <p className="info" style={{ fontSize: 12 }}>* Valeur calculée au prix de vente, car le prix d’achat n’est pas noté.</p>
         )}
+        <ValeurStock v={detail.valeurStock} titre="Valeur du stock après cet inventaire" />
       </main>
     );
   }
@@ -313,6 +377,8 @@ export default function Inventaire({ onRetour }) {
         <button onClick={demarrer} disabled={produits.length === 0}>➕ Nouvel inventaire</button>
       )}
       {produits.length === 0 && <p className="info">Ajoutez d’abord vos produits pour pouvoir faire un inventaire.</p>}
+
+      <ValeurStock v={calculerValeurStock(produits)} titre="💰 Valeur de votre stock aujourd’hui" onDetail={() => setVue('valeur')} />
 
       <h3>Inventaires passés</h3>
       {historique.length === 0 && <p className="info">Aucun inventaire pour l’instant.</p>}

@@ -550,6 +550,12 @@ export async function validerInventaire(note = '') {
     }
   }
 
+  // Valeur du stock juste après la correction (tous les produits).
+  const tousProduits = await tx.objectStore('produits').getAll();
+  const corriges = new Map(produits.map((p) => [p.id, p]));
+  const v = calculerValeurStock(tousProduits.map((p) => corriges.get(p.id) || p));
+  const { lignes: _lignesValeur, ...valeurStock } = v;
+
   const maintenant = new Date().toISOString();
   const inventaire = {
     id: crypto.randomUUID(),
@@ -557,6 +563,7 @@ export async function validerInventaire(note = '') {
     debut: brouillon.debut,
     note: (note || '').trim(),
     ...resultat,
+    valeurStock,
   };
   await tx.objectStore('inventaires').add(inventaire);
   await tx.objectStore('journal_audit').add({
@@ -569,6 +576,43 @@ export async function validerInventaire(note = '') {
   await params.delete(CLE_INVENTAIRE);
   await tx.done;
   return inventaire;
+}
+
+// Valeur du stock et marge attendue (ce que la boutique gagnerait en vendant tout le stock).
+// La marge ne compte que les produits qui ont un prix d'achat : les autres sont listés à part.
+export function calculerValeurStock(produits) {
+  const lignes = [];
+  for (const p of produits) {
+    if (p.actif === false) continue;
+    const stock = Math.max(0, p.stock || 0);
+    if (stock <= 0) continue;
+    const prixAchat = p.prixAchat > 0 ? p.prixAchat : 0;
+    const prixVente = p.prixVente > 0 ? p.prixVente : 0;
+    const valeurVente = Math.round(stock * prixVente);
+    const avecPrixAchat = prixAchat > 0;
+    const valeurAchat = avecPrixAchat ? Math.round(stock * prixAchat) : null;
+    const marge = avecPrixAchat ? valeurVente - valeurAchat : null;
+    lignes.push({
+      produitId: p.id, nom: p.nom, unite: p.unite || 'Unité', stock, prixAchat, prixVente,
+      valeurAchat, valeurVente, marge,
+      tauxMarge: avecPrixAchat && valeurAchat > 0 ? Math.round((marge / valeurAchat) * 100) : null,
+    });
+  }
+  lignes.sort((a, b) => (b.marge ?? -Infinity) - (a.marge ?? -Infinity) || a.nom.localeCompare(b.nom));
+  const avec = lignes.filter((l) => l.valeurAchat !== null);
+  const sans = lignes.filter((l) => l.valeurAchat === null);
+  const valeurAchat = avec.reduce((s, l) => s + l.valeurAchat, 0);
+  const valeurVenteAvecAchat = avec.reduce((s, l) => s + l.valeurVente, 0);
+  return {
+    lignes,
+    nbProduits: lignes.length,
+    valeurAchat,
+    valeurVente: lignes.reduce((s, l) => s + l.valeurVente, 0),
+    margeAttendue: valeurVenteAvecAchat - valeurAchat,
+    tauxMarge: valeurAchat > 0 ? Math.round(((valeurVenteAvecAchat - valeurAchat) / valeurAchat) * 100) : null,
+    sansPrixAchat: sans.map((l) => l.nom),
+    valeurVenteSansPrixAchat: sans.reduce((s, l) => s + l.valeurVente, 0),
+  };
 }
 
 export async function lireInventaires() {
